@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-labelledby="oanhvu-art-title">
+  <title id="oanhvu-art-title">Minh họa Ngành Đồng Oanh Vũ gấp hoa sen trắng và học giáo lý</title>
+  <defs>
+    <linearGradient id="ovBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7FBE9"/>
+      <stop offset="100%" stop-color="#D8ECA8"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="320" rx="20" fill="url(#ovBg)"/>
+  <!-- Soft pagoda arch window -->
+  <path d="M90 250 L90 120 Q240 42 390 120 L390 250 Z" fill="#FCFEF7" stroke="#A6CD5E" stroke-width="3"/>
+  <!-- Foliage seen outside -->
+  <circle cx="155" cy="135" r="46" fill="#B8DE72" opacity="0.6"/>
+  <circle cx="325" cy="142" r="52" fill="#9ED04E" opacity="0.55"/>
+  <!-- Wooden low table -->
+  <rect x="118" y="218" width="244" height="16" rx="6" fill="#9B754B"/>
+  <rect x="142" y="234" width="12" height="38" rx="3" fill="#7D5D3B"/>
+  <rect x="326" y="234" width="12" height="38" rx="3" fill="#7D5D3B"/>
+  <!-- Paper lotus lanterns on table -->
+  <g transform="translate(240, 206)">
+    <path d="M0 12 C-12 2 -14 -14 0 -24 C14 -14 12 2 0 12 Z" fill="#FFFFFF" stroke="#5A9A32" stroke-width="1.5"/>
+    <path d="M-5 12 C-20 7 -24 -6 -15 -16 C-6 -8 -3 2 -5 12 Z" fill="#F2F9E4" stroke="#5A9A32" stroke-width="1.5"/>
+    <path d="M5 12 C20 7 24 -6 15 -16 C6 -8 3 2 5 12 Z" fill="#F2F9E4" stroke="#5A9A32" stroke-width="1.5"/>
+    <circle cx="0" cy="-2" r="3.5" fill="#E6B646"/>
+  </g>
+  <!-- Open dharma storybook -->
+  <path d="M160 218 L192 212 L192 196 L160 202 Z" fill="#FFFFFF" stroke="#6E9A48" stroke-width="1.4"/>
+  <path d="M224 218 L192 212 L192 196 L224 202 Z" fill="#F5FAEB" stroke="#6E9A48" stroke-width="1.4"/>
+  <!-- Oanh Vũ girl (left) -->
+  <g transform="translate(132, 134)">
+    <path d="M4 84 C2 52 9 36 23 36 C37 36 44 52 42 84 Z" fill="#5D809B"/>
+    <circle cx="23" cy="20" r="14" fill="#F5D3B4"/>
+    <path d="M9 18 C11 4 35 4 37 18 C34 11 12 11 9 18 Z" fill="#242927"/>
+    <circle cx="40" cy="14" r="5" fill="#242927"/>
+    <circle cx="6" cy="14" r="5" fill="#242927"/>
+    <circle cx="29" cy="50" r="4" fill="#2E7D32" stroke="#FFFFFF" stroke-width="1"/>
+  </g>
+  <!-- Oanh Vũ boy (right) -->
+  <g transform="translate(292, 136)">
+    <path d="M4 82 C2 50 9 35 22 35 C35 35 42 50 40 82 Z" fill="#4B6D87"/>
+    <circle cx="22" cy="19" r="13.5" fill="#F3CCA8"/>
+    <path d="M8 17 C10 3 34 3 36 17 Z" fill="#242927"/>
+    <circle cx="15" cy="48" r="4" fill="#2E7D32" stroke="#FFFFFF" stroke-width="1"/>
+  </g>
+  <!-- Floating lotus petals -->
+  <ellipse cx="78" cy="88" rx="9" ry="5" transform="rotate(-25 78 88)" fill="#FFFFFF" opacity="0.85"/>
+  <ellipse cx="404" cy="96" rx="10" ry="5" transform="rotate(20 404 96)" fill="#FFFFFF" opacity="0.85"/>
+</svg>

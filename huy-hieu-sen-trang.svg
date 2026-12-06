@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-labelledby="gdpt-badge-title">
+  <title id="gdpt-badge-title">Huy hiệu Hoa Sen Trắng tám cánh Gia Đình Phật Tử Việt Nam</title>
+  <defs>
+    <radialGradient id="lamField" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#6DBB36"/>
+      <stop offset="65%" stop-color="#3E8F2E"/>
+      <stop offset="100%" stop-color="#286B27"/>
+    </radialGradient>
+    <filter id="lotusShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#143D18" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <!-- Vòng tròn viên dung nền xanh lá mạ / xanh lục -->
+  <circle cx="100" cy="100" r="95" fill="url(#lamField)" stroke="#FFFFFF" stroke-width="6"/>
+  <circle cx="100" cy="100" r="88.5" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+
+  <!-- Đóa sen trắng 8 cánh: 5 cánh trên, 3 cánh dưới -->
+  <g filter="url(#lotusShadow)" stroke="#245C25" stroke-width="2.2" stroke-linejoin="round">
+    <!-- 5 cánh trên -->
+    <path d="M94 114 C66 112 40 94 34 66 C58 66 80 86 94 114 Z" fill="#FFFFFF"/>
+    <path d="M106 114 C134 112 160 94 166 66 C142 66 120 86 106 114 Z" fill="#FFFFFF"/>
+    <path d="M96 112 C74 98 58 72 61 41 C80 54 92 82 96 112 Z" fill="#FFFFFF"/>
+    <path d="M104 112 C126 98 142 72 139 41 C120 54 108 82 104 112 Z" fill="#FFFFFF"/>
+    <path d="M100 112 C84 88 84 48 100 24 C116 48 116 88 100 112 Z" fill="#FFFFFF"/>
+
+    <!-- 3 cánh dưới -->
+    <path d="M95 120 C74 128 56 144 52 162 C74 162 89 144 95 120 Z" fill="#FFFFFF"/>
+    <path d="M105 120 C126 128 144 144 148 162 C126 162 111 144 105 120 Z" fill="#FFFFFF"/>
+    <path d="M100 121 C86 138 86 160 100 177 C114 160 114 138 100 121 Z" fill="#FFFFFF"/>
+
+    <!-- Nhụy sen / Đài sen -->
+    <path d="M82 116 Q100 108 118 116 Q100 124 82 116 Z" fill="#F9E59B"/>
+  </g>
+</svg>

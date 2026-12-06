@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 460" role="img" aria-labelledby="hero-art-title">
+  <title id="hero-art-title">Minh họa sân chùa thanh tịnh với hàng cây xanh lá mạ, hồ sen trắng và đoàn sinh Áo Lam</title>
+  <defs>
+    <linearGradient id="skyWash" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7FBE8"/>
+      <stop offset="55%" stop-color="#E4F2BD"/>
+      <stop offset="100%" stop-color="#CBE48F"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="76%" cy="22%" r="44%">
+      <stop offset="0%" stop-color="#FFFBE0" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#EBF7B8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#D4EA9E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hillBack" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#B9DC74"/>
+      <stop offset="100%" stop-color="#96C54E"/>
+    </linearGradient>
+    <linearGradient id="courtyardGrass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#CBE588"/>
+      <stop offset="55%" stop-color="#A6D35B"/>
+      <stop offset="100%" stop-color="#79B137"/>
+    </linearGradient>
+    <linearGradient id="pondWater" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D8EEDA"/>
+      <stop offset="50%" stop-color="#AFD8C4"/>
+      <stop offset="100%" stop-color="#87BFB0"/>
+    </linearGradient>
+    <linearGradient id="pagodaRoof" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3E5D36"/>
+      <stop offset="100%" stop-color="#254224"/>
+    </linearGradient>
+    <linearGradient id="aoLam" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5E819D"/>
+      <stop offset="100%" stop-color="#3E5E76"/>
+    </linearGradient>
+    <clipPath id="cardFrame">
+      <rect x="8" y="8" width="624" height="444" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cardFrame)">
+    <!-- Sky & Morning Sun -->
+    <rect x="0" y="0" width="640" height="460" fill="url(#skyWash)"/>
+    <circle cx="488" cy="96" r="175" fill="url(#sunGlow)"/>
+    <circle cx="488" cy="96" r="38" fill="#FFFDF0" opacity="0.92"/>
+
+    <!-- Soft distant hills -->
+    <path d="M0 245 Q130 198 280 232 T540 212 L640 226 L640 340 L0 340 Z" fill="url(#hillBack)" opacity="0.62"/>
+    <path d="M0 265 Q190 232 370 260 T640 248 L640 360 L0 360 Z" fill="#9ECA57" opacity="0.52"/>
+
+    <!-- Graceful Pagoda silhouette on right-back -->
+    <g transform="translate(362, 118)">
+      <!-- Main temple hall -->
+      <rect x="34" y="88" width="136" height="62" rx="4" fill="#F2EBD9" stroke="#C5B99B" stroke-width="1.5"/>
+      <rect x="86" y="106" width="32" height="44" rx="16" fill="#6F4F33"/>
+      <rect x="50" y="106" width="18" height="22" rx="2" fill="#84684B"/>
+      <rect x="136" y="106" width="18" height="22" rx="2" fill="#84684B"/>
+      <!-- Lower sweeping roof -->
+      <path d="M4 90 Q102 74 200 90 L182 70 Q102 58 22 70 Z" fill="url(#pagodaRoof)"/>
+      <!-- Upper tier -->
+      <rect x="54" y="42" width="96" height="30" rx="2" fill="#F7F1E2"/>
+      <!-- Upper sweeping roof with upturned eaves -->
+      <path d="M22 46 Q102 28 182 46 L154 22 Q102 6 50 22 Z" fill="url(#pagodaRoof)"/>
+      <!-- Finial spire -->
+      <path d="M98 10 L102 0 L106 10 Z" fill="#D5A23A"/>
+      <circle cx="102" cy="14" r="4" fill="#D5A23A"/>
+    </g>
+
+    <!-- Bodhi tree canopy on left in sunlit young rice-leaf green -->
+    <g opacity="0.94">
+      <path d="M68 320 C68 240 58 190 36 146 M68 245 C92 205 128 184 166 168 M66 218 C48 185 24 168 4 156" fill="none" stroke="#5D4A35" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="64" cy="128" r="88" fill="#77B438" opacity="0.88"/>
+      <circle cx="138" cy="148" r="64" fill="#8FC945" opacity="0.85"/>
+      <circle cx="18" cy="152" r="58" fill="#5D9A2B" opacity="0.82"/>
+      <circle cx="96" cy="82" r="62" fill="#A6D959" opacity="0.86"/>
+      <circle cx="176" cy="112" r="42" fill="#B9E370" opacity="0.72"/>
+    </g>
+
+    <!-- Bamboo stalks on right edge -->
+    <g stroke="#5D972A" stroke-width="4.5" stroke-linecap="round" opacity="0.75">
+      <line x1="590" y1="60" x2="584" y2="310"/>
+      <line x1="608" y1="90" x2="604" y2="310"/>
+      <path d="M588 120 Q560 108 544 124 Q566 130 588 120 Z" fill="#7CC03B" stroke="none"/>
+      <path d="M587 170 Q556 160 542 174 Q566 180 587 170 Z" fill="#8ED04A" stroke="none"/>
+      <path d="M606 145 Q628 134 638 148 Q620 152 606 145 Z" fill="#6BB031" stroke="none"/>
+    </g>
+
+    <!-- Courtyard meadow in vibrant xanh lá mạ -->
+    <path d="M0 284 Q190 256 385 278 T640 274 L640 460 L0 460 Z" fill="url(#courtyardGrass)"/>
+    <!-- Sunlit stone path -->
+    <path d="M290 460 Q320 385 385 330 Q435 288 464 268 L508 272 Q462 315 415 368 Q372 415 362 460 Z" fill="#F2F6DE" opacity="0.72"/>
+
+    <!-- Lotus pond in foreground right -->
+    <ellipse cx="485" cy="396" rx="145" ry="52" fill="url(#pondWater)" stroke="#F1F8DC" stroke-width="3"/>
+    <!-- Lily pads -->
+    <ellipse cx="430" cy="394" rx="26" ry="10" fill="#5FA336"/>
+    <ellipse cx="496" cy="408" rx="32" ry="12" fill="#4D912B"/>
+    <ellipse cx="552" cy="388" rx="24" ry="9" fill="#6FB341"/>
+    <!-- White lotus flowers on pond -->
+    <g transform="translate(495, 392)">
+      <path d="M0 6 C-10 -2 -12 -14 0 -22 C12 -14 10 -2 0 6 Z" fill="#FFFFFF"/>
+      <path d="M-4 6 C-16 2 -20 -8 -12 -16 C-4 -10 -2 -2 -4 6 Z" fill="#F7FCF0"/>
+      <path d="M4 6 C16 2 20 -8 12 -16 C4 -10 2 -2 4 6 Z" fill="#F7FCF0"/>
+      <circle cx="0" cy="-3" r="3" fill="#E8BE49"/>
+    </g>
+    <g transform="translate(428, 384) scale(0.75)">
+      <path d="M0 6 C-10 -2 -12 -14 0 -22 C12 -14 10 -2 0 6 Z" fill="#FFFFFF"/>
+      <path d="M-4 6 C-16 2 -20 -8 -12 -16 C-4 -10 -2 -2 -4 6 Z" fill="#F7FCF0"/>
+      <path d="M4 6 C16 2 20 -8 12 -16 C4 -10 2 -2 4 6 Z" fill="#F7FCF0"/>
+    </g>
+
+    <!-- Circle of Áo Lam Buddhist Youth & Huynh Trưởng sitting calmly under tree -->
+    <!-- Woven mat -->
+    <ellipse cx="186" cy="378" rx="134" ry="34" fill="#EAF2CE" stroke="#B6CE7B" stroke-width="2"/>
+
+    <!-- Huynh trưởng (left, standing/kneeling softly guiding) -->
+    <g transform="translate(106, 286)">
+      <ellipse cx="16" cy="76" rx="22" ry="8" fill="#5D922C" opacity="0.35"/>
+      <path d="M2 74 C0 46 6 28 18 28 C30 28 36 46 34 74 Z" fill="url(#aoLam)"/>
+      <!-- Lotus badge on chest -->
+      <circle cx="24" cy="43" r="4" fill="#2A7A3B" stroke="#FFFFFF" stroke-width="1"/>
+      <!-- Head & hair -->
+      <circle cx="18" cy="15" r="12" fill="#F3CCA8"/>
+      <path d="M6 14 C6 4 28 2 30 14 C24 9 12 9 6 14 Z" fill="#272D2B"/>
+      <!-- Gentle pointing/explaining arm -->
+      <path d="M28 36 Q46 42 54 34" fill="none" stroke="url(#aoLam)" stroke-width="6" stroke-linecap="round"/>
+    </g>
+
+    <!-- Đoàn sinh 1 (Oanh Vũ center-left) -->
+    <g transform="translate(166, 314)">
+      <path d="M2 52 C0 30 6 18 16 18 C26 18 32 30 30 52 Z" fill="url(#aoLam)"/>
+      <circle cx="16" cy="8" r="10" fill="#F4CFAF"/>
+      <path d="M6 7 C8 -2 24 -2 26 7 Z" fill="#242A28"/>
+      <!-- Hands in lotus bud (búp sen) -->
+      <path d="M12 31 L16 22 L20 31 Z" fill="#F4CFAF"/>
+    </g>
+
+    <!-- Đoàn sinh 2 (Thiếu nữ center-right) -->
+    <g transform="translate(216, 304)">
+      <path d="M2 60 C0 35 6 20 17 20 C28 20 34 35 32 60 Z" fill="#688BA6"/>
+      <circle cx="17" cy="10" r="10.5" fill="#F5D3B4"/>
+      <path d="M6 10 C6 -1 28 -1 28 12 C28 18 25 22 23 22 C24 14 21 9 17 8 C11 9 9 14 10 21 C8 19 6 15 6 10 Z" fill="#232826"/>
+      <circle cx="22" cy="34" r="3.2" fill="#2A7A3B" stroke="#FFFFFF" stroke-width="0.9"/>
+    </g>
+
+    <!-- Đoàn sinh 3 (Oanh Vũ right) -->
+    <g transform="translate(264, 320)">
+      <path d="M2 46 C0 27 5 17 15 17 C25 17 30 27 28 46 Z" fill="url(#aoLam)"/>
+      <circle cx="15" cy="8" r="9.5" fill="#F3CCA8"/>
+      <path d="M5 7 C7 -2 23 -2 25 7 Z" fill="#272D2B"/>
+    </g>
+
+    <!-- Floating gentle morning leaves / petals -->
+    <path d="M250 110 Q262 104 268 114 Q256 120 250 110 Z" fill="#9AD24B" opacity="0.8"/>
+    <path d="M312 162 Q324 157 328 166 Q317 171 312 162 Z" fill="#B5E16B" opacity="0.85"/>
+    <path d="M210 198 Q221 193 226 202 Q215 207 210 198 Z" fill="#89C43F" opacity="0.75"/>
+  </g>
+
+  <!-- Subtle frame highlight -->
+  <rect x="8" y="8" width="624" height="444" rx="28" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2"/>
+</svg>
