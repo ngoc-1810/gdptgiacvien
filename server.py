@@ -1,8 +1,3 @@
-"""
-Máy chủ HTTP & API SQLite cho Gia Đình Phật Tử Giác Viên
-Đặt tại Chùa Viên Giác, số 417 Phạm Văn Thuận, KP3, phường Tam Hiệp, tỉnh Đồng Nai.
-"""
-
 from __future__ import annotations
 
 import datetime as dt
