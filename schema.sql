@@ -1,6 +1,3 @@
--- Lược đồ cơ sở dữ liệu SQLite cho Gia Đình Phật Tử Giác Viên
--- Chùa Viên Giác, số 417 Phạm Văn Thuận, KP3, phường Tam Hiệp, tỉnh Đồng Nai
-
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (
