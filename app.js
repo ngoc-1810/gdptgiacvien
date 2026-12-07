@@ -1,7 +1,3 @@
-/**
- * Gia Đình Phật Tử Giác Viên — Tập lệnh tương tác, Lịch đầu trang & Phân tầng 3 cấp
- */
-
 (() => {
   'use strict';
 
