@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-labelledby="phungsu-art-title">
+  <title id="phungsu-art-title">Minh họa phụng sự thiện nguyện và nối vòng dây thân ái</title>
+  <defs>
+    <linearGradient id="psBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EFF7D8"/>
+      <stop offset="100%" stop-color="#CBE48D"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="320" rx="20" fill="url(#psBg)"/>
+  <!-- Concentric friendship circle rings -->
+  <circle cx="240" cy="164" r="118" fill="none" stroke="#8CC43B" stroke-width="2" stroke-dasharray="7 6"/>
+  <circle cx="240" cy="164" r="88" fill="#F8FCF0" opacity="0.72"/>
+  <!-- Glowing white lotus emblem in center of circle -->
+  <g transform="translate(240, 166) scale(1.15)">
+    <path d="M0 18 C-14 2 -16 -22 0 -36 C16 -22 14 2 0 18 Z" fill="#FFFFFF" stroke="#397B27" stroke-width="1.8"/>
+    <path d="M-5 18 C-24 10 -30 -8 -18 -24 C-6 -14 -2 0 -5 18 Z" fill="#FFFFFF" stroke="#397B27" stroke-width="1.8"/>
+    <path d="M5 18 C24 10 30 -8 18 -24 C6 -14 2 0 5 18 Z" fill="#FFFFFF" stroke="#397B27" stroke-width="1.8"/>
+    <path d="M-6 21 C-22 25 -28 36 -18 42 C-8 38 -4 30 -6 21 Z" fill="#FFFFFF" stroke="#397B27" stroke-width="1.8"/>
+    <path d="M6 21 C22 25 28 36 18 42 C8 38 4 30 6 21 Z" fill="#FFFFFF" stroke="#397B27" stroke-width="1.8"/>
+    <path d="M0 22 C-8 32 -8 42 0 48 C8 42 8 32 0 22 Z" fill="#FFFFFF" stroke="#397B27" stroke-width="1.8"/>
+  </g>
+  <!-- Four stylized youth holding hands / linking Dây Thân Ái -->
+  <path d="M122 192 Q180 245 240 245 Q300 245 358 192" fill="none" stroke="#4D7C30" stroke-width="4" stroke-linecap="round"/>
+  <g transform="translate(96, 128)">
+    <circle cx="22" cy="16" r="12" fill="#F3CCA8"/>
+    <path d="M10 14 C12 2 32 2 34 14 Z" fill="#232826"/>
+    <path d="M6 68 C4 42 10 30 22 30 C34 30 40 42 38 68 Z" fill="#4D6D87"/>
+  </g>
+  <g transform="translate(340, 128)">
+    <circle cx="22" cy="16" r="12" fill="#F5D3B4"/>
+    <path d="M10 14 C12 2 32 2 34 14 Z" fill="#232826"/>
+    <path d="M6 68 C4 42 10 30 22 30 C34 30 40 42 38 68 Z" fill="#63849F"/>
+  </g>
+  <!-- Young rice leaves framing corners -->
+  <path d="M24 298 Q46 244 82 222 Q68 272 24 298 Z" fill="#6FA932"/>
+  <path d="M456 298 Q434 244 398 222 Q412 272 456 298 Z" fill="#6FA932"/>
+  <path d="M44 306 Q78 276 112 276 Q84 300 44 306 Z" fill="#90C743"/>
+  <path d="M436 306 Q402 276 368 276 Q396 300 436 306 Z" fill="#90C743"/>
+</svg>

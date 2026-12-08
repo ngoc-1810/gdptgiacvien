@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-labelledby="camp-art-title">
+  <title id="camp-art-title">Minh họa Trại Hè Lục Hòa giữa đồng cỏ xanh lá mạ</title>
+  <defs>
+    <linearGradient id="campSky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6FAE5"/>
+      <stop offset="100%" stop-color="#D3E99C"/>
+    </linearGradient>
+    <linearGradient id="meadow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#A8D55C"/>
+      <stop offset="100%" stop-color="#6EA631"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="320" rx="20" fill="url(#campSky)"/>
+  <circle cx="385" cy="70" r="46" fill="#FFF9D6" opacity="0.85"/>
+  <!-- Pine & bamboo hills -->
+  <path d="M0 196 Q120 144 260 184 T480 172 L480 320 L0 320 Z" fill="#BCE074"/>
+  <!-- Trees -->
+  <g fill="#5C982C" opacity="0.9">
+    <polygon points="55,110 26,184 84,184"/>
+    <polygon points="55,82 32,144 78,144"/>
+    <polygon points="104,126 80,186 128,186"/>
+    <polygon points="418,118 392,186 444,186"/>
+  </g>
+  <!-- Meadow foreground -->
+  <path d="M0 212 Q160 190 320 208 T480 202 L480 320 L0 320 Z" fill="url(#meadow)"/>
+  <!-- Bamboo camp gate -->
+  <g stroke="#7C5E3C" stroke-width="5" stroke-linecap="round">
+    <line x1="90" y1="158" x2="90" y2="246"/>
+    <line x1="170" y1="158" x2="170" y2="246"/>
+    <line x1="82" y1="172" x2="178" y2="172"/>
+  </g>
+  <!-- Pennant flags on gate -->
+  <polygon points="102,172 114,190 126,172" fill="#FFFFFF"/>
+  <polygon points="128,172 140,190 152,172" fill="#5A7D99"/>
+  <polygon points="154,172 162,186 168,172" fill="#E3B245"/>
+  <!-- Camp Tent 1 -->
+  <polygon points="212,248 274,170 336,248" fill="#F8FCF0" stroke="#4D7D32" stroke-width="2.5"/>
+  <polygon points="274,170 336,248 310,248" fill="#DCEBB8"/>
+  <polygon points="262,248 274,202 286,248" fill="#3B6B29"/>
+  <!-- Camp Tent 2 -->
+  <polygon points="334,254 382,194 430,254" fill="#EEF6DC" stroke="#4D7D32" stroke-width="2"/>
+  <!-- Youth with semaphore flags -->
+  <g transform="translate(132, 212)">
+    <path d="M4 58 C2 35 7 22 17 22 C27 22 32 35 30 58 Z" fill="#4C6D87"/>
+    <circle cx="17" cy="11" r="10" fill="#F4CFAF"/>
+    <path d="M7 10 C9 1 25 1 27 10 Z" fill="#232927"/>
+    <!-- Semaphore arms & flags -->
+    <line x1="8" y1="28" x2="-12" y2="10" stroke="#4C6D87" stroke-width="4" stroke-linecap="round"/>
+    <polygon points="-12,10 -28,6 -22,22" fill="#FFFFFF"/>
+    <line x1="26" y1="28" x2="46" y2="14" stroke="#4C6D87" stroke-width="4" stroke-linecap="round"/>
+    <polygon points="46,14 62,10 56,26" fill="#E6B84C"/>
+  </g>
+</svg>
