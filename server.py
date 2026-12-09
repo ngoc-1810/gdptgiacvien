@@ -6,6 +6,7 @@ Máy chủ HTTP & API SQLite cho Gia Đình Phật Tử Giác Viên
 from __future__ import annotations
 
 import datetime as dt
+import base64
 import errno
 import hashlib
 import hmac
@@ -35,6 +36,26 @@ CALENDAR_REVISION = secrets.token_hex(12)
 PBKDF2_ITERATIONS = 120_000
 MAX_BODY_BYTES = 65_536
 MAX_PROFILE_PHOTO_BYTES = 262_144
+MAX_LETTER_BODY_BYTES = 700_000
+MAX_LETTER_IMAGE_CHARS = 480_000
+
+
+def clean_letter_image(value) -> str | None:
+    """Ảnh đính kèm tin nhắn: chuỗi data URL jpeg/png/webp hợp lệ, '' nếu không có ảnh, None nếu sai."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str) or len(value) > MAX_LETTER_IMAGE_CHARS:
+        return None
+    match = re.fullmatch(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})", value)
+    if not match:
+        return None
+    try:
+        raw = base64.b64decode(match.group(2), validate=True)
+    except ValueError:
+        return None
+    magic = {"jpeg": raw[:3] == b"\xff\xd8\xff", "png": raw[:8] == b"\x89PNG\r\n\x1a\n",
+             "webp": raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"}
+    return value if magic[match.group(1)] else None
 
 BLOCKED_EXTENSIONS = {".py", ".sql", ".db", ".sqlite", ".db-journal", ".db-wal", ".db-shm"}
 
@@ -258,14 +279,18 @@ def init_db() -> None:
     with get_db() as conn:
         conn.executescript(schema_sql)
         for table, additions in {
-            "users": {"birth_date": "TEXT NOT NULL DEFAULT ''", "requested_role": "TEXT NOT NULL DEFAULT 'doan_sinh'", "google_subject": "TEXT", "google_email": "TEXT NOT NULL DEFAULT ''", "password_set": "INTEGER NOT NULL DEFAULT 1", "gender": "TEXT NOT NULL DEFAULT ''", "password_plain": "TEXT NOT NULL DEFAULT ''", "is_locked": "INTEGER NOT NULL DEFAULT 0"},
+            "users": {"birth_date": "TEXT NOT NULL DEFAULT ''", "requested_role": "TEXT NOT NULL DEFAULT 'doan_sinh'", "google_subject": "TEXT", "google_email": "TEXT NOT NULL DEFAULT ''", "password_set": "INTEGER NOT NULL DEFAULT 1", "gender": "TEXT NOT NULL DEFAULT ''", "password_plain": "TEXT NOT NULL DEFAULT ''", "is_locked": "INTEGER NOT NULL DEFAULT 0", "privacy_json": "TEXT NOT NULL DEFAULT ''"},
             "sessions": {"client_ip": "TEXT NOT NULL DEFAULT ''"},
             "calendar_events": {"location": "TEXT NOT NULL DEFAULT 'Chùa Viên Giác'"},
+            "notices": {"kind": "TEXT NOT NULL DEFAULT 'staff'"},
         }.items():
             columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, definition in additions.items():
                 if name not in columns:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+                    if table == "notices":
+                        # Thông báo hệ thống cũ (xin duyệt Huynh trưởng, thư từ) không phải thông báo của Admin/HT
+                        conn.execute("UPDATE notices SET kind = 'system' WHERE title LIKE 'Yêu cầu cấp quyền Huynh trưởng:%' OR title LIKE 'Thư từ %'")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_google_subject ON users(google_subject)")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS letters (
@@ -301,13 +326,19 @@ def init_db() -> None:
                 created_at TEXT NOT NULL DEFAULT (datetime('now', '+7 hours'))
             )
         """)
-        letter_cols = {r[1] for r in conn.execute("PRAGMA table_info(letters)")}
-        if "is_seen" not in letter_cols:
-            conn.execute("ALTER TABLE letters ADD COLUMN is_seen INTEGER NOT NULL DEFAULT 0")
-        if "ds_unread" not in letter_cols:
-            conn.execute("ALTER TABLE letters ADD COLUMN ds_unread INTEGER NOT NULL DEFAULT 0")
-        if "sender_role" not in letter_cols:
-            conn.execute("ALTER TABLE letters ADD COLUMN sender_role TEXT NOT NULL DEFAULT 'doan_sinh'")
+        for table in ("letters", "letter_replies"):
+            cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if "recalled" not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN recalled INTEGER NOT NULL DEFAULT 0")
+            if "image" not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN image TEXT NOT NULL DEFAULT ''")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS calendar_hidden_auto (
+                event_date TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                PRIMARY KEY (event_date, kind)
+            )
+        """)
         conn.execute("DELETE FROM sessions WHERE client_ip = ''")
         # Seed branches curriculum table if empty
         branch_count = conn.execute("SELECT COUNT(*) FROM branches").fetchone()[0]
@@ -439,6 +470,41 @@ def serialize_user(row: sqlite3.Row, include_password: bool = False) -> dict:
     return data
 
 
+def cap_first(text: str) -> str:
+    """Viết hoa chữ cái đầu tiên của nội dung (giữ nguyên phần còn lại)."""
+    text = text.strip()
+    for index, char in enumerate(text):
+        if char.isalpha():
+            return text[:index] + char.upper() + text[index + 1:]
+    return text
+
+
+PRIVACY_FIELDS = {
+    "phapDanh": "Pháp danh",
+    "birthDate": "Ngày sinh",
+    "age": "Tuổi",
+    "gender": "Giới tính",
+    "branch": "Ngành",
+    "phone": "Số điện thoại",
+    "email": "Email",
+}
+PRIVACY_DEFAULTS = {"phapDanh": True, "birthDate": False, "age": True, "gender": True,
+                    "branch": True, "phone": False, "email": False}
+
+
+def user_privacy(row: sqlite3.Row) -> dict:
+    settings = dict(PRIVACY_DEFAULTS)
+    try:
+        stored = json.loads(row["privacy_json"] or "{}")
+    except (ValueError, TypeError, IndexError, KeyError):
+        stored = {}
+    if isinstance(stored, dict):
+        for key in PRIVACY_FIELDS:
+            if isinstance(stored.get(key), bool):
+                settings[key] = stored[key]
+    return settings
+
+
 class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
     db = staticmethod(get_db)
     password_hash = staticmethod(hash_password)
@@ -468,14 +534,14 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def read_json_body(self) -> dict | None:
+    def read_json_body(self, max_bytes: int = MAX_BODY_BYTES) -> dict | None:
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Độ dài dữ liệu không hợp lệ."})
             return None
 
-        if length <= 0 or length > MAX_BODY_BYTES:
+        if length <= 0 or length > max_bytes:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Dữ liệu gửi lên không hợp lệ hoặc quá lớn."})
             return None
 
@@ -555,6 +621,7 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
             "noi-dung-thanh-nien": ("youth-activity", ()),
             "thong-tin-ca-nhan": ("profile", ("admin", "huynh_truong", "doan_sinh")),
             "thong-bao-sinh-hoat": ("notices", ("admin", "huynh_truong", "doan_sinh")),
+            "tong-quan": ("overview", ("admin", "huynh_truong")),
             "quan-ly-doan-sinh": ("management", ("admin",)),
         }.get(page_route)
         if page:
@@ -675,6 +742,12 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
                     (prefix, "2026-12-09", "Ngày Sóc Vọng — Sám hối & Ăn chay niệm Phật",
                      "2026-12-23", "Ngày Rằm tháng 11 Âm lịch — Lễ Sám Hối"),
                 ).fetchall()
+                hidden_auto = [
+                    {"date": h["event_date"], "kind": h["kind"]}
+                    for h in conn.execute(
+                        "SELECT event_date, kind FROM calendar_hidden_auto WHERE event_date LIKE ?", (prefix,)
+                    )
+                ]
             events = [
                 {
                     "id": r["id"],
@@ -688,11 +761,60 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
                 }
                 for r in rows
             ]
-            self.send_json(HTTPStatus.OK, {"year": year, "month": month, "events": events})
+            self.send_json(HTTPStatus.OK, {"year": year, "month": month, "events": events, "hiddenAuto": hidden_auto})
             return
 
         if path == "/api/letters":
             self.handle_get_letters()
+            return
+
+        if path == "/api/privacy":
+            with get_db() as conn:
+                user = self.get_authenticated_user(conn)
+                if not user:
+                    self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Vui lòng đăng nhập."})
+                    return
+                settings = user_privacy(user)
+            self.send_json(HTTPStatus.OK, {"fields": PRIVACY_FIELDS, "settings": settings})
+            return
+
+        if path == "/api/directory":
+            with get_db() as conn:
+                user = self.get_authenticated_user(conn)
+                if not user:
+                    self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Vui lòng đăng nhập."})
+                    return
+                is_admin = user["role"] == "admin"
+                rows = conn.execute(
+                    "SELECT * FROM users WHERE is_locked = 0 ORDER BY full_name COLLATE NOCASE, id"
+                ).fetchall()
+                people = []
+                for r in rows:
+                    full = serialize_user(r)
+                    settings = user_privacy(r)
+                    entry = {"id": r["id"], "fullName": r["full_name"], "role": r["role"],
+                             "requestedRole": r["requested_role"], "isSelf": r["id"] == user["id"]}
+                    for key in PRIVACY_FIELDS:
+                        if is_admin or r["id"] == user["id"] or settings.get(key):
+                            entry[key] = full.get(key, "")
+                    people.append(entry)
+            self.send_json(HTTPStatus.OK, {"fields": PRIVACY_FIELDS, "members": people, "seeAll": is_admin})
+            return
+
+        if path == "/api/admin/calendar":
+            with get_db() as conn:
+                user = self.get_authenticated_user(conn)
+                if not user or user["role"] not in ("admin", "huynh_truong"):
+                    self.send_json(HTTPStatus.FORBIDDEN, {"error": "Chức năng dành cho Huynh trưởng và Admin."})
+                    return
+                rows = conn.execute(
+                    "SELECT id, event_date, title, time_range, location, summary FROM calendar_events "
+                    "ORDER BY event_date DESC, id DESC LIMIT 300"
+                ).fetchall()
+            self.send_json(HTTPStatus.OK, {"events": [
+                {"id": r["id"], "eventDate": r["event_date"], "title": r["title"], "timeRange": r["time_range"],
+                 "location": r["location"], "summary": r["summary"]} for r in rows
+            ]})
             return
 
         if path == "/api/members":
@@ -784,6 +906,30 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
             self.handle_reply_letter()
             return
 
+        if path == "/api/letters/recall":
+            self.handle_recall_letter()
+            return
+
+        if path == "/api/privacy":
+            data = self.read_json_body()
+            if data is None:
+                return
+            settings = data.get("settings")
+            if not isinstance(settings, dict):
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Dữ liệu cài đặt không hợp lệ."})
+                return
+            clean = {key: bool(settings.get(key)) for key in PRIVACY_FIELDS}
+            with get_db() as conn:
+                user = self.get_authenticated_user(conn)
+                if not user:
+                    self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Vui lòng đăng nhập."})
+                    return
+                conn.execute("UPDATE users SET privacy_json = ? WHERE id = ?",
+                             (json.dumps(clean), user["id"]))
+                conn.commit()
+            self.send_json(HTTPStatus.OK, {"message": "Đã lưu cài đặt quyền riêng tư.", "settings": clean})
+            return
+
         if path in ("/api/member-profile", "/api/admin/member-profile"):
             self.handle_member_profile(admin_only=path == "/api/admin/member-profile")
             return
@@ -795,22 +941,91 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
         self.send_json(HTTPStatus.NOT_FOUND, {"error": "Không tìm thấy đường dẫn API."})
 
     def do_DELETE(self) -> None:
+        global CALENDAR_REVISION
         parsed = urlparse(self.path)
-        if parsed.path == "/api/letters":
+        if parsed.path == "/api/admin/calendar/auto":
+            qs = parse_qs(parsed.query)
+            event_date = qs.get("date", [""])[0]
+            kind = qs.get("kind", [""])[0]
+            try:
+                if dt.date.fromisoformat(event_date).isoformat() != event_date or kind not in ("sunday", "samhoi"):
+                    raise ValueError
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Ngày hoặc loại lịch không hợp lệ."})
+                return
+            with get_db() as conn:
+                user = self.get_authenticated_user(conn)
+                if not user or user["role"] not in ("admin", "huynh_truong"):
+                    self.send_json(HTTPStatus.FORBIDDEN, {"error": "Chỉ Huynh trưởng và Admin mới có quyền xóa."})
+                    return
+                conn.execute("INSERT OR IGNORE INTO calendar_hidden_auto (event_date, kind) VALUES (?, ?)",
+                             (event_date, kind))
+                conn.commit()
+            with CALENDAR_CHANGED:
+                CALENDAR_REVISION = secrets.token_hex(12)
+                CALENDAR_CHANGED.notify_all()
+            self.send_json(HTTPStatus.OK, {"message": "Đã xóa lịch khỏi ngày này."})
+            return
+
+        staff_delete = {"/api/letters", "/api/letters/reply", "/api/admin/calendar", "/api/notices"}
+        if parsed.path in staff_delete:
             qs = parse_qs(parsed.query)
             try:
-                letter_id = int(qs.get("id", ["0"])[0])
+                item_id = int(qs.get("id", ["0"])[0])
             except ValueError:
                 self.send_json(HTTPStatus.BAD_REQUEST, {"error": "ID không hợp lệ."})
                 return
             with get_db() as conn:
                 user = self.get_authenticated_user(conn)
-                if not user or user["role"] != "admin":
-                    self.send_json(HTTPStatus.FORBIDDEN, {"error": "Chỉ Admin mới có quyền xóa cuộc trò chuyện."})
+                if not user:
+                    self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Vui lòng đăng nhập."})
                     return
-                conn.execute("DELETE FROM letters WHERE id = ?", (letter_id,))
+                if user["role"] not in ("admin", "huynh_truong"):
+                    self.send_json(HTTPStatus.FORBIDDEN, {"error": "Chỉ Huynh trưởng và Admin mới có quyền xóa."})
+                    return
+                is_admin = user["role"] == "admin"
+                if parsed.path == "/api/letters":
+                    letter = conn.execute("SELECT * FROM letters WHERE id = ?", (item_id,)).fetchone()
+                    if not letter:
+                        self.send_json(HTTPStatus.NOT_FOUND, {"error": "Không tìm thấy cuộc trò chuyện."})
+                        return
+                    if not is_admin and (letter["sender_role"] or "doan_sinh") != "doan_sinh":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Huynh trưởng chỉ xóa được cuộc trò chuyện của Đoàn sinh."})
+                        return
+                    conn.execute("DELETE FROM letter_replies WHERE letter_id = ?", (item_id,))
+                    conn.execute("DELETE FROM letters WHERE id = ?", (item_id,))
+                    message = "Đã xóa cuộc trò chuyện."
+                elif parsed.path == "/api/letters/reply":
+                    reply = conn.execute(
+                        "SELECT r.*, l.sender_role AS letter_role FROM letter_replies r "
+                        "JOIN letters l ON l.id = r.letter_id WHERE r.id = ?", (item_id,)
+                    ).fetchone()
+                    if not reply:
+                        self.send_json(HTTPStatus.NOT_FOUND, {"error": "Không tìm thấy tin nhắn."})
+                        return
+                    if not is_admin and (reply["letter_role"] or "doan_sinh") != "doan_sinh":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Huynh trưởng chỉ xóa được tin nhắn trong cuộc trò chuyện của Đoàn sinh."})
+                        return
+                    conn.execute("DELETE FROM letter_replies WHERE id = ?", (item_id,))
+                    message = "Đã xóa tin nhắn."
+                elif parsed.path == "/api/admin/calendar":
+                    changed = conn.execute("DELETE FROM calendar_events WHERE id = ?", (item_id,)).rowcount
+                    if not changed:
+                        self.send_json(HTTPStatus.NOT_FOUND, {"error": "Không tìm thấy sự kiện."})
+                        return
+                    message = "Đã xóa sự kiện khỏi lịch."
+                else:
+                    changed = conn.execute("DELETE FROM notices WHERE id = ?", (item_id,)).rowcount
+                    if not changed:
+                        self.send_json(HTTPStatus.NOT_FOUND, {"error": "Không tìm thấy thông báo."})
+                        return
+                    message = "Đã xóa thông báo."
                 conn.commit()
-            self.send_json(HTTPStatus.OK, {"message": "Đã xóa cuộc trò chuyện."})
+            if parsed.path == "/api/admin/calendar":
+                with CALENDAR_CHANGED:
+                    CALENDAR_REVISION = secrets.token_hex(12)
+                    CALENDAR_CHANGED.notify_all()
+            self.send_json(HTTPStatus.OK, {"message": message})
             return
 
         if parsed.path == "/api/admin/user":
@@ -1058,20 +1273,24 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
             title = f"Yêu cầu cấp quyền Huynh trưởng: {user['full_name']}"
             body = f"Thành viên {user['full_name']} ({contact or 'ID ' + str(user['id'])}) xin cấp quyền truy cập phân hệ Huynh trưởng. Vui lòng vào Danh sách đoàn sinh & Quản trị để duyệt."
             conn.execute(
-                "INSERT INTO notices (title, body) VALUES (?, ?)",
+                "INSERT INTO notices (title, body, kind) VALUES (?, ?, 'system')",
                 (title, body),
             )
             conn.commit()
         self.send_json(HTTPStatus.OK, {"message": "Đã gửi thông báo xin cấp quyền đến Admin. Vui lòng chờ Admin duyệt."})
 
     def handle_send_letter(self) -> None:
-        data = self.read_json_body()
+        data = self.read_json_body(MAX_LETTER_BODY_BYTES)
         if data is None:
             return
         title = str(data.get("title", "")).strip()
         body = str(data.get("body", "")).strip()
+        image = clean_letter_image(data.get("image"))
         if not 2 <= len(title) <= 150 or not 2 <= len(body) <= 2000:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Vui lòng nhập tiêu đề và nội dung thư hợp lệ."})
+            return
+        if image is None:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Ảnh đính kèm không hợp lệ hoặc quá lớn."})
             return
         with get_db() as conn:
             user = self.get_authenticated_user(conn)
@@ -1083,11 +1302,11 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
                 return
             contact = user["email"] or ("" if user["phone"].startswith(("google:", "email:")) else user["phone"])
             conn.execute(
-                "INSERT INTO letters (sender_id, sender_name, sender_contact, sender_role, title, body) VALUES (?, ?, ?, ?, ?, ?)",
-                (user["id"], user["full_name"], contact, user["role"], title, body),
+                "INSERT INTO letters (sender_id, sender_name, sender_contact, sender_role, title, body, image) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (user["id"], user["full_name"], contact, user["role"], title, body, image),
             )
             conn.commit()
-        self.send_json(HTTPStatus.OK, {"message": "Đã gửi thư vào mục Liên hệ thành công!"})
+        self.send_json(HTTPStatus.OK, {"message": "Đã gửi thư thành công! Xem trong mục Tin nhắn."})
 
     def handle_get_letters(self) -> None:
         query = parse_qs(urlparse(self.path).query)
@@ -1142,6 +1361,22 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
                     for rp in lt_replies:
                         if rp["sender_id"] != user["id"]:
                             rp["sender_name"] = "Huynh trưởng"
+                # Thu hồi: người khác chỉ thấy "đã thu hồi", Admin vẫn xem được nội dung gốc
+                if user["role"] != "admin":
+                    if lt.get("recalled"):
+                        lt["title"] = "Tin nhắn đã được thu hồi"
+                        lt["body"] = "Tin nhắn đã được thu hồi."
+                    for rp in lt_replies:
+                        if rp.get("recalled"):
+                            rp["body"] = "Tin nhắn đã được thu hồi."
+                # Chỉ gửi nội dung ảnh của cuộc trò chuyện đang mở; danh sách chỉ báo "có ảnh"
+                for item in [lt, *lt_replies]:
+                    if not item.get("image"):
+                        continue
+                    if user["role"] != "admin" and item.get("recalled"):
+                        item["image"] = ""
+                    elif lt["id"] != active_id:
+                        item["image"] = "1"
                 lt["replies"] = lt_replies
         payload = {"letters": letters, "unreadCount": unread_count}
         if user["role"] == "admin":
@@ -1150,7 +1385,7 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
         self.send_json(HTTPStatus.OK, payload)
 
     def handle_reply_letter(self) -> None:
-        data = self.read_json_body()
+        data = self.read_json_body(MAX_LETTER_BODY_BYTES)
         if data is None:
             return
         try:
@@ -1158,7 +1393,11 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             letter_id = 0
         body = str(data.get("body", "")).strip()
-        if not letter_id or not 1 <= len(body) <= 2000:
+        image = clean_letter_image(data.get("image"))
+        if image is None:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Ảnh đính kèm không hợp lệ hoặc quá lớn."})
+            return
+        if not letter_id or len(body) > 2000 or not (body or image):
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Vui lòng nhập nội dung trả lời hợp lệ."})
             return
         with get_db() as conn:
@@ -1175,8 +1414,8 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
                 return
             reply_name = "Huynh trưởng" if user["role"] == "huynh_truong" else ("Admin" if user["role"] == "admin" else user["full_name"])
             conn.execute(
-                "INSERT INTO letter_replies (letter_id, sender_id, sender_name, body) VALUES (?, ?, ?, ?)",
-                (letter_id, user["id"], reply_name, body),
+                "INSERT INTO letter_replies (letter_id, sender_id, sender_name, body, image) VALUES (?, ?, ?, ?, ?)",
+                (letter_id, user["id"], reply_name, body, image),
             )
             if user["role"] == "doan_sinh":
                 conn.execute("UPDATE letters SET is_seen = 0 WHERE id = ?", (letter_id,))
@@ -1184,6 +1423,37 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
                 conn.execute("UPDATE letters SET ds_unread = 1 WHERE id = ?", (letter_id,))
             conn.commit()
         self.send_json(HTTPStatus.OK, {"message": "Đã gửi trả lời."})
+
+    def handle_recall_letter(self) -> None:
+        data = self.read_json_body()
+        if data is None:
+            return
+        letter_id = data.get("letterId")
+        reply_id = data.get("replyId")
+        if not any(type(v) is int and v > 0 for v in (letter_id, reply_id)):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Tin nhắn không hợp lệ."})
+            return
+        with get_db() as conn:
+            user = self.get_authenticated_user(conn)
+            if not user:
+                self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Bạn chưa đăng nhập."})
+                return
+            if user["role"] != "doan_sinh":
+                self.send_json(HTTPStatus.FORBIDDEN, {"error": "Chức năng thu hồi dành cho Đoàn sinh."})
+                return
+            if type(reply_id) is int and reply_id > 0:
+                changed = conn.execute(
+                    "UPDATE letter_replies SET recalled = 1 WHERE id = ? AND sender_id = ?", (reply_id, user["id"])
+                ).rowcount
+            else:
+                changed = conn.execute(
+                    "UPDATE letters SET recalled = 1 WHERE id = ? AND sender_id = ?", (letter_id, user["id"])
+                ).rowcount
+            conn.commit()
+        if not changed:
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": "Không tìm thấy tin nhắn của bạn."})
+            return
+        self.send_json(HTTPStatus.OK, {"message": "Đã thu hồi tin nhắn."})
 
     def handle_admin_role(self) -> None:
         data = self.read_json_body()
@@ -1236,10 +1506,10 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
         if data is None:
             return
         event_date = str(data.get("eventDate", "")).strip()
-        title = str(data.get("title", "")).strip()
+        title = cap_first(str(data.get("title", "")))
         time_range = str(data.get("timeRange", "13:30 – 16:30")).strip()
-        location = str(data.get("location", "Chùa Viên Giác")).strip()
-        summary = str(data.get("summary", "")).strip()
+        location = cap_first(str(data.get("location", "Chùa Viên Giác")))
+        summary = cap_first(str(data.get("summary", "")))
         lunar_label = str(data.get("lunarLabel", "")).strip()
         category = str(data.get("category", "sinh-hoat")).strip()
 
@@ -1254,6 +1524,20 @@ class GdptRequestHandler(MemberFeatures, BaseHTTPRequestHandler):
         if len(location) > 200 or len(summary) > 2000:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Địa điểm tối đa 200 ký tự, ghi chú tối đa 2.000 ký tự."})
             return
+
+        # Chỉ cho thêm sự kiện từ thời điểm hiện tại về sau (giờ Việt Nam)
+        now_vn = dt.datetime.now(dt.timezone(dt.timedelta(hours=7)))
+        past_msg = {"error": "Chỉ được thêm sự kiện từ hiện tại trở đi, không thể thêm vào quá khứ."}
+        if date < now_vn.date():
+            self.send_json(HTTPStatus.BAD_REQUEST, past_msg)
+            return
+        if date == now_vn.date():
+            times = re.findall(r"(\d{1,2}):(\d{2})", time_range)
+            if times:
+                end_h, end_m = int(times[-1][0]), int(times[-1][1])
+                if (end_h, end_m) < (now_vn.hour, now_vn.minute):
+                    self.send_json(HTTPStatus.BAD_REQUEST, past_msg)
+                    return
 
         with get_db() as conn:
             user = self.get_authenticated_user(conn)

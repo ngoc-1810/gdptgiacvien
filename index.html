@@ -55,15 +55,18 @@
             <summary class="user-pill" id="header-user-name">Thành viên</summary>
             <div class="account-menu-options">
               <a class="account-menu-item" href="?trang=thong-tin-ca-nhan" id="profile-open">Thông tin cá nhân</a>
+              <a class="account-menu-item" href="?trang=tong-quan" id="overview-nav-link" hidden>Tổng quan</a>
               <a class="account-menu-item" href="?trang=hop-thu-thong-bao" id="notice-open">Thông báo <span id="notice-count" class="notice-count" hidden></span></a>
-              <a class="account-menu-item" href="?trang=them-thong-bao-su-kien" id="staff-tools-link" hidden>Thêm thông báo và sự kiện</a>
+              <a class="account-menu-item" href="?trang=them-thong-bao-su-kien" id="staff-tools-link" hidden>Quản lý</a>
               <a class="account-menu-item" href="?trang=thong-bao-sinh-hoat" id="member-tools-link" hidden>Điểm danh sinh hoạt</a>
               <a class="account-menu-item" href="?trang=on-tap" id="study-review-link">Ôn tập</a>
+              <button class="account-menu-item" type="button" id="contact-open-link" hidden>Liên hệ</button>
               <button class="account-menu-item" type="button" id="my-messages-link" hidden>Tin nhắn <span id="my-messages-unread" class="notice-count" hidden></span></button>
               <a class="account-menu-item" href="?trang=lien-he" id="contact-nav-link" hidden>Tin nhắn <span id="contact-unread" class="notice-count" hidden></span></a>
               <a class="account-menu-item" href="?trang=lien-he&box=doan_sinh" id="admin-ds-msg-link" hidden>Tin nhắn (Đoàn sinh) <span id="admin-ds-unread" class="notice-count" hidden></span></a>
               <a class="account-menu-item" href="?trang=lien-he&box=huynh_truong" id="admin-ht-msg-link" hidden>Tin nhắn (Huynh trưởng) <span id="admin-ht-unread" class="notice-count" hidden></span></a>
               <a class="account-menu-item" href="?trang=theo-doi-doan-sinh" id="tracking-nav-link" hidden>Theo dõi đoàn sinh</a>
+              <a class="account-menu-item" href="?trang=cai-dat" id="settings-nav-link">Cài đặt</a>
               <a class="account-menu-item" href="?trang=quan-ly-doan-sinh" id="member-management-link" hidden>Danh sách đoàn sinh &amp; Quản trị</a>
               <button class="account-menu-item account-menu-logout" type="button" id="btn-logout">Đăng xuất</button>
             </div>
@@ -194,6 +197,8 @@
             </div>
           </article>
         </div>
+
+
       </div>
     </section>
 
@@ -299,21 +304,21 @@
                   <h3>Điều Luật Gia Đình Phật Tử</h3>
                 </div>
                 <div class="segmented-control" role="group" aria-label="Chọn bộ điều luật theo ngành">
-                  <button type="button" class="seg-btn is-active" id="btn-luat-lon" aria-pressed="true">5 Điều Luật</button>
+                  <button type="button" class="seg-btn is-active" id="btn-luat-lon" aria-pressed="true">5 Điều Luật Ngành Thanh Thiếu</button>
                   <button type="button" class="seg-btn" id="btn-luat-ov" aria-pressed="false">3 Điều Luật Oanh Vũ</button>
                 </div>
               </div>
 
               <ol class="precept-list" id="precept-list-lon">
-                <li><strong>Quy y &amp; Giữ giới:</strong> Phật tử quy y Phật, Pháp, Tăng và giữ giới đã phát nguyện.</li>
-                <li><strong>Lòng thương sự sống:</strong> Phật tử mở rộng lòng thương, tôn trọng sự sống.</li>
-                <li><strong>Chân thật &amp; Trí tuệ:</strong> Phật tử trau dồi trí tuệ, tôn trọng sự thật.</li>
-                <li><strong>Thanh tịnh thân tâm:</strong> Phật tử trong sạch từ thể chất đến tinh thần, từ lời nói đến việc làm.</li>
-                <li><strong>Tinh thần hỷ xả:</strong> Phật tử sống hỷ xả để dũng tiến trên đường đạo.</li>
+                <li><strong>Điều 1:</strong> Phật tử quy y Phật, Pháp, Tăng và giữ giới đã phát nguyện.</li>
+                <li><strong>Điều 2:</strong> Phật tử mở rộng lòng thương, tôn trọng sự sống.</li>
+                <li><strong>Điều 3:</strong> Phật tử trau dồi trí tuệ, tôn trọng sự thật.</li>
+                <li><strong>Điều 4:</strong> Phật tử trong sạch từ thể chất đến tinh thần, từ lời nói đến việc làm.</li>
+                <li><strong>Điều 5:</strong> Phật tử sống hỷ xả để dũng tiến trên đường đạo.</li>
               </ol>
 
               <ol class="precept-list" id="precept-list-ov" hidden>
-                <li><strong>Điều 1:</strong> Em tưởng nhớ Phật.</li>
+                <li><strong>Điều 1:</strong> Em luôn tưởng nhớ Phật.</li>
                 <li><strong>Điều 2:</strong> Em kính mến cha mẹ và thuận thảo với anh chị em.</li>
                 <li><strong>Điều 3:</strong> Em thương người và vật.</li>
               </ol>
@@ -701,6 +706,15 @@
           </div>
         </div>
         <div id="staff-tools" hidden>
+          <div class="card member-panel" id="staff-attendance-card">
+            <h3>Điểm danh cho đoàn sinh</h3>
+            <form id="staff-attendance-form" class="tracking-month-form">
+              <label>Ngày sinh hoạt<input type="date" id="staff-attendance-date" required></label>
+              <button type="submit" class="btn btn-primary btn-sm">Đồng ý</button>
+            </form>
+            <p id="staff-attendance-status" role="status"></p>
+            <div id="staff-attendance-list"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -724,16 +738,60 @@
       </div>
     </section>
 
+    <section class="section" id="overview-page" hidden aria-labelledby="overview-page-title">
+      <div class="container">
+        <h2 id="overview-page-title" tabindex="-1">Tổng quan</h2>
+        <section class="overview-search card" aria-label="Hỏi nhanh">
+          <form id="overview-search-form" class="overview-search-form" role="search">
+            <svg class="overview-search-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input type="search" id="overview-search-input" maxlength="120" autocomplete="off" aria-label="Hỏi nhanh" placeholder="Hỏi nhanh: tên đoàn sinh, ai vắng nhiều, sĩ số, số liên hệ…">
+            <button type="submit" class="btn btn-primary btn-sm">Hỏi</button>
+          </form>
+          <div class="overview-chips" id="overview-chips">
+            <button type="button" class="overview-chip">Ai duy trì tốt nhất 6 tháng?</button>
+            <button type="button" class="overview-chip">Ai đang vắng nhiều?</button>
+            <button type="button" class="overview-chip">So với năm ngoái</button>
+            <button type="button" class="overview-chip">Sinh nhật tháng này</button>
+          </div>
+          <div class="overview-answer" id="overview-answer" aria-live="polite" hidden></div>
+        </section>
+        <p class="muted-note" id="overview-status" role="status"></p>
+        <div class="overview-grid" id="overview-grid" hidden>
+          <div class="overview-hero">
+            <p class="overview-hero-label">Đoàn sinh đang sinh hoạt</p>
+            <p class="overview-hero-count" id="overview-total">0</p>
+            <p class="overview-hero-change"><span class="overview-change-pill" id="overview-change"></span> <span>so với 1 tháng trước</span></p>
+            <div class="overview-chart" id="overview-chart" role="img" aria-label="Biểu đồ số đoàn sinh theo 12 tháng"></div>
+            <p class="overview-chart-caption" id="overview-chart-caption"></p>
+          </div>
+          <div class="overview-branches card">
+            <div class="overview-branches-head"><h3>Theo ngành</h3></div>
+            <ul class="overview-branch-list" id="overview-branches"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="tracking-page" hidden aria-labelledby="tracking-page-title">
       <div class="container">
         <h2 id="tracking-page-title" tabindex="-1">Theo dõi đoàn sinh</h2>
         <div id="tracking-panel" class="card member-panel">
+          <form id="tracking-month-form" class="tracking-month-form">
+            <label>Chọn ngày tháng năm
+              <input type="date" id="tracking-month-date" required>
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Đồng ý</button>
+            <span class="muted-note" id="tracking-month-label"></span>
+          </form>
           <p id="tracking-summary" role="status"></p>
-          <a class="btn btn-secondary" href="/api/tracking/export">Xuất Excel tất cả đoàn sinh</a>
-          <div id="tracking-list"></div>
+          <div id="tracking-ds-section">
+            <h3 style="margin-top: 1rem;">Đoàn sinh</h3>
+            <a class="btn btn-secondary" id="tracking-export-ds" href="/api/tracking/export">Xuất Excel đoàn sinh (tháng này)</a>
+            <div id="tracking-list"></div>
+          </div>
           <div id="tracking-ht-section">
             <h3 style="margin-top: 1.5rem;">Huynh trưởng</h3>
-            <a class="btn btn-secondary" href="/api/tracking/export?role=huynh_truong">Xuất Excel tất cả huynh trưởng</a>
+            <a class="btn btn-secondary" id="tracking-export-ht" href="/api/tracking/export?role=huynh_truong">Xuất Excel huynh trưởng (tháng này)</a>
             <div id="tracking-ht-list"></div>
           </div>
           <div id="tracking-profile" hidden></div>
@@ -743,7 +801,7 @@
 
     <section class="section" id="staff-announcements-page" hidden aria-labelledby="staff-announcements-title">
       <div class="container">
-        <h2 id="staff-announcements-title" tabindex="-1">Thêm thông báo và sự kiện</h2>
+        <h2 id="staff-announcements-title" tabindex="-1">Quản lý</h2>
         <details class="card member-panel">
           <summary>Thêm thông báo</summary>
           <form id="notice-form">
@@ -761,8 +819,12 @@
               <input type="date" id="admin-cal-date" required>
             </div>
             <div class="form-field">
-              <label for="admin-cal-time">Giờ sinh hoạt</label>
-              <input type="text" id="admin-cal-time" value="13:30 – 16:30">
+              <label for="admin-cal-time-start">Thời gian</label>
+              <div class="admin-cal-times">
+                <input type="time" id="admin-cal-time-start" value="13:30" aria-label="Giờ bắt đầu" required>
+                <span aria-hidden="true">–</span>
+                <input type="time" id="admin-cal-time-end" value="16:30" aria-label="Giờ kết thúc" required>
+              </div>
             </div>
             <div class="form-field calendar-form-wide">
               <label for="admin-cal-title">Tiêu đề sự kiện</label>
@@ -781,6 +843,36 @@
           <p class="muted-note" id="admin-cal-msg" role="status"></p>
           </div>
         </details>
+        <details class="card member-panel" id="manage-notices-panel">
+          <summary>Xóa thông báo</summary>
+          <p class="muted-note" id="manage-notices-status" role="status"></p>
+          <div id="manage-notices-list" class="manage-list"></div>
+        </details>
+        <details class="card member-panel" id="manage-events-panel">
+          <summary>Xóa sự kiện trong lịch</summary>
+          <p class="muted-note" id="manage-events-status" role="status"></p>
+          <div id="manage-events-list" class="manage-list"></div>
+        </details>
+      </div>
+    </section>
+
+    <section class="section" id="settings-page" hidden aria-labelledby="settings-page-title">
+      <div class="container">
+        <h2 id="settings-page-title" tabindex="-1">Cài đặt</h2>
+        <div class="card member-panel">
+          <h3>Quyền riêng tư</h3>
+          <p class="muted-note">Chọn <strong>Công khai</strong> để thành viên khác xem được thông tin đó; chọn <strong>Riêng tư</strong> để ẩn. Họ tên luôn hiển thị. Admin luôn xem được tất cả thông tin.</p>
+          <form id="privacy-form">
+            <div id="privacy-fields" class="privacy-fields"></div>
+            <button type="submit" class="btn btn-primary btn-sm">Lưu cài đặt</button>
+            <p id="privacy-status" role="status"></p>
+          </form>
+        </div>
+        <div class="card member-panel" hidden>
+          <h3>Thông tin thành viên</h3>
+          <p class="muted-note" id="directory-note"></p>
+          <div id="directory-list"></div>
+        </div>
       </div>
     </section>
 
@@ -797,7 +889,7 @@
         </div>
       </div>
       <p class="footer-copy">
-        Gia Đình Phật Tử Giác Viên · Hòa – Tin – Vui &nbsp;|&nbsp; Bi – Trí – Dũng
+        GĐPT Giác Viên · Bi – Trí – Dũng &nbsp;|&nbsp; Hòa – Tin – Vui
       </p>
     </div>
   </footer>
@@ -810,24 +902,37 @@
         <h2 id="my-messages-title">Tin nhắn</h2>
         <button type="button" class="dialog-close" data-close-dialog aria-label="Đóng hộp thoại">✕</button>
       </div>
-      <form id="send-letter-form" style="margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid #d9e2d5;">
-        <div class="form-field">
-          <label for="send-letter-subject">Tiêu đề thư</label>
-          <input id="send-letter-subject" name="title" required minlength="2" maxlength="150" placeholder="Nhập tiêu đề...">
-        </div>
-        <div class="form-field">
-          <label for="send-letter-body">Nội dung thư</label>
-          <textarea id="send-letter-body" name="body" rows="3" required minlength="2" maxlength="2000" placeholder="Nhập nội dung thư gửi Ban Huynh Trưởng..."></textarea>
-        </div>
-        <p id="send-letter-status" role="status"></p>
-        <div class="dialog-actions" style="display:flex;justify-content:flex-end;">
-          <button type="submit" class="btn btn-primary btn-sm">Gửi thư</button>
-        </div>
-      </form>
       <div id="my-messages-list"></div>
       <div class="dialog-actions" style="display:flex;justify-content:flex-end;margin-top:12px;">
         <button type="button" class="btn btn-secondary" data-close-dialog>Đóng</button>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="contact-dialog" class="modal-dialog" aria-labelledby="contact-dialog-title">
+    <div class="dialog-surface">
+      <div class="dialog-header">
+        <h2 id="contact-dialog-title">Liên hệ Ban Huynh Trưởng</h2>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="Đóng hộp thoại">✕</button>
+      </div>
+      <form id="send-letter-form">
+        <div class="form-field">
+          <label for="send-letter-subject">Tiêu đề</label>
+          <input id="send-letter-subject" name="title" required minlength="2" maxlength="150" placeholder="Nhập tiêu đề...">
+        </div>
+        <div class="form-field">
+          <label for="send-letter-body">Nội dung</label>
+          <textarea id="send-letter-body" name="body" rows="4" required minlength="2" maxlength="2000" placeholder="Nhập nội dung gửi Ban Huynh Trưởng..."></textarea>
+        </div>
+        <div class="form-field">
+          <div id="send-letter-image-slot"></div>
+        </div>
+        <p id="send-letter-status" role="status"></p>
+        <div class="dialog-actions" style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-dialog>Đóng</button>
+          <button type="submit" class="btn btn-primary btn-sm">Gửi thư</button>
+        </div>
+      </form>
     </div>
   </dialog>
 

@@ -20,6 +20,33 @@
   let activeNoticeId = initialNoticeId;
   let noticeVersion = 0;
   let trackingVersion = 0;
+  let trackingMonth = vietnamDate().slice(0, 7);
+  const isStaff = () => ['huynh_truong', 'admin'].includes(currentUser?.role);
+  const pageName = () => document.body.dataset.page;
+
+  async function apiDelete(path) {
+    const response = await fetch(path, { method: 'DELETE', credentials: 'same-origin' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Không thể xóa.');
+    return data;
+  }
+
+  function deleteButton(label, confirmText, work) {
+    const btn = element('button', label, 'btn btn-secondary btn-sm btn-danger');
+    btn.type = 'button';
+    btn.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      if (!window.confirm(confirmText)) return;
+      btn.disabled = true;
+      try {
+        await work();
+      } catch (error) {
+        window.alert(error.message);
+        btn.disabled = false;
+      }
+    });
+    return btn;
+  }
 
   async function api(path, payload) {
     const options = payload === undefined ? {} : {
@@ -81,6 +108,12 @@
         article.append(titleBtn);
         const timeText = formatNoticeTime(item.created_at);
         if (timeText) article.append(element('p', timeText, 'notice-date'));
+        if (isStaff() && container === inboxList) {
+          article.append(deleteButton('Xóa thông báo', `Xóa thông báo "${item.title}"?`, async () => {
+            await apiDelete(`/api/notices?id=${item.id}`);
+            await notices();
+          }));
+        }
         container.append(article);
       });
     };
@@ -109,6 +142,13 @@
         }, 'notice-message'));
         detail.append(mark);
       }
+      if (isStaff()) {
+        detail.append(deleteButton('Xóa thông báo', `Xóa thông báo "${item.title}"?`, async () => {
+          await apiDelete(`/api/notices?id=${item.id}`);
+          activeNoticeId = null;
+          await notices();
+        }));
+      }
       inboxList.append(back, detail);
     };
     if (inboxList && isInboxPage) {
@@ -135,19 +175,38 @@
   async function tracking(id = null) {
     const owner = currentUser?.id;
     const version = ++trackingVersion;
-    const query = id ? `?id=${id}` : '';
-    const { members, huynhTruong = [], today, sessionDates = [] } = await api(`/api/tracking${query}`);
+    const query = id ? `?id=${id}` : `?month=${encodeURIComponent(trackingMonth)}`;
+    const { members, huynhTruong = [], today, sessionDates = [], month } = await api(`/api/tracking${query}`);
     if (currentUser?.id !== owner || trackingVersion !== version) return;
     trackingId = id;
     const list = byId('tracking-list');
+    const dsSection = byId('tracking-ds-section');
     const htSection = byId('tracking-ht-section');
     const htList = byId('tracking-ht-list');
     const profile = byId('tracking-profile');
-    list.hidden = Boolean(id);
+    const monthForm = byId('tracking-month-form');
+    if (dsSection) dsSection.hidden = Boolean(id);
+    else list.hidden = Boolean(id);
     if (htSection) htSection.hidden = Boolean(id);
+    if (monthForm) monthForm.hidden = Boolean(id);
     profile.hidden = !id;
+    if (!id && month) {
+      const [mY, mM] = month.split('-');
+      const monthText = `tháng ${Number(mM)}/${mY}`;
+      byId('tracking-month-label').textContent = `Đang xem bảng ${monthText} · ${sessionDates.length} buổi sinh hoạt`;
+      const exportDs = byId('tracking-export-ds');
+      const exportHt = byId('tracking-export-ht');
+      if (exportDs) {
+        exportDs.href = `/api/tracking/export?month=${month}`;
+        exportDs.textContent = `Xuất Excel đoàn sinh (${monthText})`;
+      }
+      if (exportHt) {
+        exportHt.href = `/api/tracking/export?role=huynh_truong&month=${month}`;
+        exportHt.textContent = `Xuất Excel huynh trưởng (${monthText})`;
+      }
+    }
     byId('tracking-summary').textContent = id ? today : [
-      today,
+      `Hôm nay ${today}`,
       `Có mặt: ${members.filter((member) => member.today === 'present').length}`,
       `Vắng: ${members.filter((member) => member.today === 'excused' || member.today === 'absent').length}`,
     ].join(' · ');
@@ -167,7 +226,11 @@
         const thead = document.createElement('thead');
         const headRow = document.createElement('tr');
         headRow.append(element('th', colTitle), element('th', 'Ngành'));
-        sessionDates.forEach((d) => headRow.append(element('th', formatDate(d))));
+        sessionDates.forEach((d) => {
+          const th = element('th', '');
+          th.append(element('small', `Tuần ${Math.ceil(Number(d.slice(8, 10)) / 7)}`, 'week-label'), document.createElement('br'), formatDate(d));
+          headRow.append(th);
+        });
         thead.append(headRow);
         const tbody = document.createElement('tbody');
         rows.forEach((member) => {
@@ -180,7 +243,9 @@
           tr.append(nameCell, element('td', member.branch));
           sessionDates.forEach((d) => {
             const status = member.attendance?.[d] || '';
-            tr.append(element('td', labels[status] || ''));
+            const cell = element('td', labels[status] || '', status ? `att-${status}` : '');
+            if (member.reasons?.[d]) cell.title = member.reasons[d];
+            tr.append(cell);
           });
           tbody.append(tr);
         });
@@ -225,6 +290,7 @@
       action(async () => {
         const result = await api(path, transform(Object.fromEntries(new FormData(node))));
         node.reset();
+        node.dispatchEvent(new CustomEvent('gdpt:saved'));
         return result;
       }, target);
     });
@@ -253,6 +319,141 @@
       panel.hidden = !currentUser;
     }));
   }
+
+  /* Theo dõi đoàn sinh: chọn ngày → xem bảng của tháng chứa ngày đó */
+  const trackingMonthForm = byId('tracking-month-form');
+  if (trackingMonthForm) {
+    byId('tracking-month-date').value = vietnamDate();
+    trackingMonthForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = byId('tracking-month-date').value;
+      if (!value) return;
+      trackingMonth = value.slice(0, 7);
+      action(() => tracking(null));
+    });
+  }
+
+  /* Điểm danh sinh hoạt: Huynh trưởng / Admin điểm danh cho đoàn sinh */
+  const staffAttendanceForm = byId('staff-attendance-form');
+  const staffAttendanceDate = byId('staff-attendance-date');
+  const STAFF_STATUS = [
+    ['present', 'Có mặt'],
+    ['excused', 'Vắng có phép'],
+    ['absent', 'Vắng không phép'],
+  ];
+  let staffAttendanceVersion = 0;
+
+  async function loadStaffAttendance() {
+    if (!isStaff() || !staffAttendanceDate) return;
+    const date = staffAttendanceDate.value || vietnamDate();
+    const status = byId('staff-attendance-status');
+    const listEl = byId('staff-attendance-list');
+    const version = ++staffAttendanceVersion;
+    const { members } = await api(`/api/tracking?month=${date.slice(0, 7)}`);
+    if (version !== staffAttendanceVersion) return;
+    listEl.replaceChildren();
+    if (!members.length) {
+      listEl.textContent = 'Chưa có đoàn sinh.';
+      return;
+    }
+    const GROUPS = ['Oanh Vũ Nam', 'Oanh Vũ Nữ', 'Thiếu Nam', 'Thiếu Nữ', 'Thanh Nam', 'Thanh Nữ'];
+    const OTHER = 'Chưa rõ ngành / giới tính';
+    const grouped = new Map([...GROUPS, OTHER].map((name) => [name, []]));
+    members.forEach((member) => {
+      grouped.get(GROUPS.includes(member.branch) ? member.branch : OTHER).push(member);
+    });
+    for (const [groupName, groupMembers] of grouped) {
+    if (!groupMembers.length) continue;
+    listEl.append(element('h4', `${groupName} (${groupMembers.length})`, 'staff-att-group-title'));
+    const wrap = element('div', '', 'tracking-table-wrap');
+    const table = element('table', '', 'tracking-table');
+    const head = document.createElement('tr');
+    head.append(element('th', 'Đoàn sinh'), element('th', 'Ngành'), element('th', 'Trạng thái'), element('th', 'Điểm danh'));
+    const thead = document.createElement('thead');
+    thead.append(head);
+    const tbody = document.createElement('tbody');
+    groupMembers.forEach((member) => {
+      const tr = document.createElement('tr');
+      const current = member.attendance?.[date] || '';
+      const stateCell = element('td', current ? (STAFF_STATUS.find(([k]) => k === current)?.[1] || '') : 'Chưa điểm danh',
+        current ? `att-${current}` : '');
+      const actions = element('td', '', 'staff-att-actions');
+      STAFF_STATUS.forEach(([key, label]) => {
+        const btn = element('button', label, `btn btn-sm ${current === key ? 'btn-primary' : 'btn-secondary'}`);
+        btn.type = 'button';
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            const result = await api('/api/attendance', { userId: member.id, date, status: key });
+            status.textContent = `${member.full_name}: ${result.message}`;
+            await loadStaffAttendance();
+          } catch (error) {
+            status.textContent = `${member.full_name}: ${error.message}`;
+            btn.disabled = false;
+          }
+        });
+        actions.append(btn);
+      });
+      tr.append(element('td', member.full_name), element('td', member.branch), stateCell, actions);
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    wrap.append(table);
+    listEl.append(wrap);
+    }
+  }
+
+  if (staffAttendanceForm) {
+    const todayIso = vietnamDate();
+    const lastSunday = new Date(`${todayIso}T00:00:00Z`);
+    lastSunday.setUTCDate(lastSunday.getUTCDate() - lastSunday.getUTCDay());
+    staffAttendanceDate.value = lastSunday.toISOString().slice(0, 10);
+    staffAttendanceDate.max = vietnamDate();
+    staffAttendanceForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      byId('staff-attendance-status').textContent = '';
+      loadStaffAttendance().catch((error) => { byId('staff-attendance-status').textContent = error.message; });
+    });
+  }
+
+  /* Thêm thông báo và sự kiện: danh sách để xóa */
+  async function loadManageLists() {
+    if (!isStaff() || pageName() !== 'staff-announcements') return;
+    const noticesList = byId('manage-notices-list');
+    const eventsList = byId('manage-events-list');
+    const [{ notices: noticeItems }, { events }] = await Promise.all([api('/api/notices'), api('/api/admin/calendar')]);
+    noticesList.replaceChildren();
+    if (!noticeItems.length) noticesList.textContent = 'Chưa có thông báo.';
+    noticeItems.forEach((item) => {
+      const row = element('div', '', 'manage-row');
+      const info = element('div', '');
+      info.append(element('strong', item.title), element('p', formatNoticeTime(item.created_at), 'notice-date'));
+      row.append(info, deleteButton('Xóa', `Xóa thông báo "${item.title}"?`, async () => {
+        const result = await apiDelete(`/api/notices?id=${item.id}`);
+        byId('manage-notices-status').textContent = result.message;
+        await loadManageLists();
+        notices().catch(() => {});
+      }));
+      noticesList.append(row);
+    });
+    eventsList.replaceChildren();
+    if (!events.length) eventsList.textContent = 'Chưa có sự kiện nào trong lịch.';
+    events.forEach((ev) => {
+      const row = element('div', '', 'manage-row');
+      const info = element('div', '');
+      const [y, m, d] = ev.eventDate.split('-');
+      info.append(element('strong', ev.title),
+        element('p', [`${d}/${m}/${y}`, ev.timeRange, ev.location].filter(Boolean).join(' · '), 'notice-date'));
+      row.append(info, deleteButton('Xóa', `Xóa sự kiện "${ev.title}" ngày ${d}/${m}/${y}?`, async () => {
+        const result = await apiDelete(`/api/admin/calendar?id=${ev.id}`);
+        byId('manage-events-status').textContent = result.message;
+        await loadManageLists();
+      }));
+      eventsList.append(row);
+    });
+  }
+  document.addEventListener('gdpt:calendar-changed', () => loadManageLists().catch(() => {}));
+  byId('notice-form')?.addEventListener('gdpt:saved', () => loadManageLists().catch(() => {}));
 
   window.gdptMembers = {
     vietnamDate,
@@ -284,6 +485,12 @@
         if (byId('notice-dialog').open) byId('notice-dialog').close();
       }
       if (user) notices().catch(() => {});
+      if (changed && pageName() === 'notices' && isStaff()) {
+        loadStaffAttendance().catch(() => {});
+      }
+      if (changed && pageName() === 'staff-announcements' && isStaff()) {
+        loadManageLists().catch(() => {});
+      }
       if (document.body.dataset.page === 'tracking' && ['admin', 'huynh_truong'].includes(user?.role)) {
         byId('tracking-panel').hidden = false;
         tracking(trackingId).catch(() => {});

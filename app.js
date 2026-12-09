@@ -13,6 +13,7 @@
     ['hoat-dong-thanh-nien', 'youth'],
     ['noi-dung-thanh-nien', 'youth-activity'],
     ['thong-tin-ca-nhan', 'profile'],
+    ['tong-quan', 'overview'],
     ['thong-bao-sinh-hoat', 'notices'],
     ['hop-thu-thong-bao', 'inbox'],
     ['theo-doi-doan-sinh', 'tracking'],
@@ -20,10 +21,11 @@
     ['them-thong-bao-su-kien', 'staff-announcements'],
     ['lien-he', 'contact'],
     ['quan-ly-doan-sinh', 'management'],
+    ['cai-dat', 'settings'],
   ]);
   const pageParams = new URLSearchParams(window.location.search);
   const page = document.body.dataset.page || pages.get(pageParams.get('trang'));
-  const privatePage = ['profile', 'notices', 'inbox', 'tracking', 'management', 'staff-announcements', 'review'].includes(page);
+  const privatePage = ['profile', 'overview', 'notices', 'inbox', 'tracking', 'management', 'staff-announcements', 'review', 'settings'].includes(page);
   if (page) document.body.dataset.page = page;
   if (!page && location.hash === '#cac-nganh') location.replace('?trang=nganh-va-bac-hoc');
   if (!page && location.hash === '#thanh-nien') location.replace('?trang=hoat-dong-thanh-nien');
@@ -130,7 +132,7 @@
       time: 'Mỗi chiều Chủ nhật · 13:30 – 16:30 tại Chùa Viên Giác (417 Phạm Văn Thuận)',
       desc: 'Học về lịch sử Đức Phật Thích Ca, Quy Y Tam Bảo, Tứ Trọng Ân, Thập Thiện Nghiệp, Lục Hoà, mục đích và châm ngôn của GĐPT, ý nghĩa huy hiệu hoa sen.',
       prep: [
-        'Trang phục áo học sinh, quần xanh đen hoặc tây đen (áo lam và mũ tứ ân khi đã chính thức vào đoàn).',
+        'Trang phục áo học sinh, quần xanh đen hoặc tây đen (áo lam và nón tứ ân khi đã chính thức vào đoàn).',
         'Sách vở và bút để học tập.',
         'Phụ huynh đưa đón đúng giờ lúc 13:30 và 16:30 tại cổng Chùa Viên Giác.',
       ],
@@ -141,7 +143,7 @@
       time: 'Tổ chức định kỳ dịp Hè · 2 ngày 1 đêm',
       desc: 'Chương trình rèn luyện kỹ năng thanh niên đặc trưng của GĐPT: dựng lều bạt, cổng trại bằng tre dây, trò chơi lớn giải mật thư theo đề tài Phật sử, thực hành truyền tin Semaphore – Morse, sơ cấp cứu và đêm lửa trại truyền thống.',
       prep: [
-        'Áo lam, mũ tứ ân, giày bata xanh cho nam và giày trắng cho nữ, vớ lam.',
+        'Áo lam, nón tứ ân, giày bata xanh cho nam và giày trắng cho nữ, vớ lam.',
         'Vở chuyên môn, dây dù 2m, gậy 2m, áo mưa, thuốc (nếu có bệnh), bình nước, C sủi, chén bát và muỗng đũa.',
         'Phiếu đồng ý tham gia trại có chữ ký gồm họ tên đầy đủ của phụ huynh và số điện thoại.',
       ],
@@ -174,11 +176,15 @@
       youth: 'Hoạt động thanh niên',
       'youth-activity': 'Hoạt động thanh niên',
       profile: 'Thông tin cá nhân',
+      overview: 'Tổng quan',
       notices: 'Điểm danh sinh hoạt',
       tracking: 'Theo dõi đoàn sinh',
-      'staff-announcements': 'Thêm thông báo và sự kiện',
+      'staff-announcements': 'Quản lý',
       contact: 'Liên hệ',
       management: 'Danh sách đoàn sinh & Quản trị',
+      settings: 'Cài đặt',
+      inbox: 'Hộp thư thông báo',
+      review: 'Ôn tập',
     };
     document.title = pageTitles[page] + ' · GĐPT Giác Viên';
   }
@@ -293,8 +299,20 @@
 
   function roleLabel(user) {
     return user.role === 'doan_sinh' && user.requestedRole === 'huynh_truong'
-      ? 'Huynh trưởng (chờ duyệt)'
+      ? 'Huynh trưởng (đang chờ duyệt)'
       : ROLE_LABELS[user.role] || user.role;
+  }
+
+  // "Trần Xuân Ngọc" -> "Xuân Ngọc"; "Ngọc" -> "Ngọc"
+  function shortName(fullName) {
+    return String(fullName || '').trim().split(/\s+/).slice(-2).join(' ');
+  }
+
+  // Ngành (theo tuổi) tách biệt với Vai trò (quyền trong hệ thống)
+  function branchLabel(user) {
+    const branch = String(user?.branch || '').trim();
+    if (!branch || /^huynh\s*trưởng$/i.test(branch)) return 'Không thuộc ngành';
+    return branch;
   }
 
   function showSection(section, heading) {
@@ -346,7 +364,8 @@
       ['Họ và tên', user.fullName], ['Pháp danh', user.phapDanh],
       ['Ngày sinh', day && `${day}/${month}/${year}`], ['Tuổi', user.age],
       ['Giới tính', user.gender === 'nam' ? 'Nam' : user.gender === 'nu' ? 'Nữ' : ''],
-      ['Ngành', user.branch], ['Số điện thoại', user.phone], ['Email', user.email],
+      ['Ngành', branchLabel(user)], ['Vai trò', roleLabel(user)],
+      ['Số điện thoại', user.phone], ['Email', user.email],
     ];
     const rows = fields.map(([label, value]) => {
       const row = document.createElement('div');
@@ -409,10 +428,12 @@
 
   if (page === 'profile') document.getElementById('profile-open').setAttribute('aria-current', 'page');
   if (page === 'notices') memberToolsLink.setAttribute('aria-current', 'page');
+  if (page === 'overview') document.getElementById('overview-nav-link')?.setAttribute('aria-current', 'page');
   if (page === 'inbox') document.getElementById('notice-open')?.setAttribute('aria-current', 'page');
   if (page === 'tracking' && trackingNavLink) trackingNavLink.setAttribute('aria-current', 'page');
   if (page === 'staff-announcements' && staffToolsLink) staffToolsLink.setAttribute('aria-current', 'page');
   if (page === 'management') managementLink.setAttribute('aria-current', 'page');
+  if (page === 'settings') document.getElementById('settings-nav-link')?.setAttribute('aria-current', 'page');
   document.addEventListener('click', (event) => {
     if (!accountMenu.contains(event.target)) accountMenu.open = false;
   });
@@ -532,7 +553,7 @@
         membersTableBody.textContent = '';
         (data.members || []).forEach((m) => {
           const tr = document.createElement('tr');
-          const cells = [m.fullName, m.phapDanh || '—', `${m.age}`, m.branch, m.phone, roleLabel(m)];
+          const cells = [m.fullName, m.phapDanh || '—', `${m.age}`, branchLabel(m), m.phone, roleLabel(m)];
           cells.forEach((txt) => {
             const td = document.createElement('td');
             td.textContent = txt;
@@ -664,7 +685,160 @@
     });
   }
 
+  // Ảnh đính kèm tin nhắn: thu nhỏ về JPEG nhẹ trước khi gửi
+  const MAX_IMAGE_CHARS = 450000;
+  function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith('image/')) { reject(new Error('Vui lòng chọn một tệp ảnh.')); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let side = Math.min(1280, Math.max(img.width, img.height));
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const scale = side / Math.max(img.width, img.height);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', attempt < 2 ? 0.8 : 0.65);
+          if (dataUrl.length <= MAX_IMAGE_CHARS) { resolve(dataUrl); return; }
+          side = Math.round(side * 0.75);
+        }
+        reject(new Error('Ảnh quá lớn, vui lòng chọn ảnh khác.'));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Không đọc được ảnh này.')); };
+      img.src = url;
+    });
+  }
+
+  function createImagePicker(label = '📎 Thêm ảnh') {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.hidden = true;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-secondary btn-sm';
+    button.textContent = label;
+    const preview = document.createElement('div');
+    preview.className = 'msg-image-preview';
+    preview.hidden = true;
+    let dataUrl = '';
+    const clear = () => { dataUrl = ''; input.value = ''; preview.replaceChildren(); preview.hidden = true; };
+    button.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        dataUrl = await fileToDataUrl(file);
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.alt = 'Ảnh đính kèm';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-secondary btn-sm';
+        remove.textContent = 'Bỏ ảnh';
+        remove.addEventListener('click', clear);
+        preview.replaceChildren(img, remove);
+        preview.hidden = false;
+      } catch (error) {
+        clear();
+        window.alert(error.message);
+      }
+    });
+    return { input, button, preview, clear, get image() { return dataUrl; } };
+  }
+
+  function appendMessageImage(parent, item) {
+    if (!item || !item.image) return;
+    if (item.image === '1') {
+      const note = document.createElement('p');
+      note.className = 'msg-image-note';
+      note.textContent = '🖼 Có ảnh đính kèm';
+      parent.appendChild(note);
+      return;
+    }
+    const img = document.createElement('img');
+    img.className = 'msg-image';
+    img.src = item.image;
+    img.alt = 'Ảnh đính kèm tin nhắn';
+    img.loading = 'lazy';
+    parent.appendChild(img);
+  }
+
+  // Ô trả lời có chọn ảnh, dùng chung cho Đoàn sinh / Huynh trưởng / Admin
+  function buildReplyForm({ placeholder, sendLabel, onSent }, letterId) {
+    const replyForm = document.createElement('form');
+    replyForm.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;';
+    const replyInput = document.createElement('textarea');
+    replyInput.rows = 1;
+    replyInput.placeholder = placeholder;
+    replyInput.style.cssText = 'flex:1 1 12rem;resize:vertical;min-height:38px;padding:8px 10px;';
+    bindEnterSubmit(replyInput, replyForm);
+    const picker = createImagePicker('📎 Ảnh');
+    const replyBtn = document.createElement('button');
+    replyBtn.type = 'submit';
+    replyBtn.className = 'btn btn-primary btn-sm';
+    replyBtn.textContent = sendLabel;
+    replyForm.append(replyInput, picker.button, picker.input, replyBtn, picker.preview);
+    replyForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const text = replyInput.value.trim();
+      if (!text && !picker.image) return;
+      replyBtn.disabled = true;
+      const res = await fetch('/api/letters/reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ letterId, body: text, image: picker.image }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        window.alert(data.error || 'Không gửi được tin nhắn.');
+        replyBtn.disabled = false;
+        return;
+      }
+      onSent();
+    });
+    return replyForm;
+  }
+
   let activeContactLetterId = null;
+
+  function smallButton(label, extraClass = '') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn btn-secondary btn-sm msg-action ${extraClass}`.trim();
+    btn.textContent = label;
+    return btn;
+  }
+
+  async function letterRequest(url, options, confirmText) {
+    if (confirmText && !window.confirm(confirmText)) return false;
+    const res = await fetch(url, { credentials: 'same-origin', ...options });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      window.alert(data.error || 'Không thể thực hiện yêu cầu.');
+      return false;
+    }
+    return true;
+  }
+
+  const recallRequest = (payload) => letterRequest('/api/letters/recall', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }, 'Thu hồi tin nhắn này? Người nhận sẽ chỉ thấy "Tin nhắn đã được thu hồi".');
+
+  function recalledTag(item) {
+    if (!item.recalled) return null;
+    const tag = document.createElement('span');
+    tag.className = 'recalled-tag';
+    tag.textContent = signedInUser?.role === 'admin' ? ' (đã thu hồi — chỉ Admin xem được nội dung)' : '';
+    return tag;
+  }
 
   async function loadContactLetters(user, activeId = activeContactLetterId) {
     activeContactLetterId = activeId;
@@ -719,47 +893,51 @@
         const body = document.createElement('p');
         body.style.whiteSpace = 'pre-wrap';
         body.textContent = lt.body;
+        if (lt.recalled) body.classList.add('is-recalled');
+        const tag = recalledTag(lt);
+        if (tag) title.appendChild(tag);
+        const delConv = smallButton('Xóa cả đoạn tin nhắn', 'btn-danger');
+        delConv.addEventListener('click', async () => {
+          if (await letterRequest(`/api/letters?id=${lt.id}`, { method: 'DELETE' }, `Xóa toàn bộ cuộc trò chuyện "${lt.title}"?`)) {
+            loadContactLetters(user, null);
+          }
+        });
         card.append(title, meta, body);
+        appendMessageImage(card, lt);
+        card.append(delConv);
 
         if (lt.replies && lt.replies.length) {
           const repliesBox = document.createElement('div');
           repliesBox.style.cssText = 'margin-top:10px;padding-left:12px;border-left:3px solid #4a7c59;';
           lt.replies.forEach((rp) => {
-            const rpItem = document.createElement('p');
-            rpItem.style.cssText = 'margin:4px 0;font-size:0.92rem;';
-            rpItem.textContent = `${rp.sender_name} (${rp.created_at}) · Đã gửi: ${rp.body}`;
+            const rpItem = document.createElement('div');
+            rpItem.className = 'msg-row';
+            const text = document.createElement('div');
+            text.style.cssText = 'margin:4px 0;font-size:0.92rem;flex:1;';
+            const textLine = document.createElement('p');
+            textLine.textContent = `${rp.sender_name} (${rp.created_at}) · Đã gửi: ${rp.body}`;
+            text.appendChild(textLine);
+            if (rp.recalled) textLine.classList.add('is-recalled');
+            const rpTag = recalledTag(rp);
+            if (rpTag) textLine.appendChild(rpTag);
+            appendMessageImage(text, rp);
+            const del = smallButton('Xóa', 'btn-danger');
+            del.addEventListener('click', async () => {
+              if (await letterRequest(`/api/letters/reply?id=${rp.id}`, { method: 'DELETE' }, 'Xóa tin nhắn này?')) {
+                loadContactLetters(user, activeId);
+              }
+            });
+            rpItem.append(text, del);
             repliesBox.appendChild(rpItem);
           });
           card.appendChild(repliesBox);
         }
 
-        const replyForm = document.createElement('form');
-        replyForm.style.cssText = 'display:flex;gap:8px;margin-top:10px;';
-        const replyInput = document.createElement('textarea');
-        replyInput.rows = 1;
-        replyInput.required = true;
-        replyInput.placeholder = 'Nhập nội dung trả lời... (Enter để gửi, Shift+Enter xuống dòng)';
-        replyInput.style.cssText = 'flex:1;resize:vertical;min-height:38px;padding:8px 10px;';
-        bindEnterSubmit(replyInput, replyForm);
-        const replyBtn = document.createElement('button');
-        replyBtn.type = 'submit';
-        replyBtn.className = 'btn btn-primary btn-sm';
-        replyBtn.textContent = 'Trả lời';
-        replyForm.append(replyInput, replyBtn);
-        replyForm.addEventListener('submit', async (ev) => {
-          ev.preventDefault();
-          const text = replyInput.value.trim();
-          if (!text) return;
-          replyBtn.disabled = true;
-          await fetch('/api/letters/reply', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({ letterId: lt.id, body: text }),
-          });
-          loadContactLetters(user, activeId);
-        });
-        card.appendChild(replyForm);
+        card.appendChild(buildReplyForm({
+          placeholder: 'Nhập nội dung trả lời... (Enter để gửi, Shift+Enter xuống dòng)',
+          sendLabel: 'Trả lời',
+          onSent: () => loadContactLetters(user, activeId),
+        }, lt.id));
         list.appendChild(card);
         return;
       }
@@ -770,7 +948,8 @@
         item.type = 'button';
         item.style.cssText = `display:block;width:100%;text-align:left;border:1px solid ${isUnread ? '#b91c1c' : '#d9e2d5'};border-radius:10px;padding:12px;margin-bottom:10px;background:#fafcf9;cursor:pointer;font-weight:${isUnread ? '700' : '400'};`;
         const title = document.createElement('div');
-        title.textContent = lt.title + (isUnread ? ' (Chưa đọc)' : '');
+        title.textContent = lt.title + (isUnread ? ' (Chưa đọc)' : '')
+          + (lt.recalled && user.role === 'admin' ? ' (đã thu hồi)' : '');
         title.style.fontWeight = isUnread ? '700' : '600';
         if (isUnread) title.style.color = '#b91c1c';
         const meta = document.createElement('div');
@@ -778,7 +957,7 @@
         meta.textContent = `${lt.sender_name} · ${lt.created_at} · ${(lt.replies || []).length} phản hồi`;
         item.append(title, meta);
         item.addEventListener('click', () => loadContactLetters(user, lt.id));
-        if (user.role === 'admin') {
+        if (user.role === 'admin' || user.role === 'huynh_truong') {
           const rowWrap = document.createElement('div');
           rowWrap.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:10px;';
           item.style.marginBottom = '0';
@@ -788,9 +967,9 @@
           delBtn.className = 'btn btn-secondary btn-sm';
           delBtn.textContent = 'Xóa';
           delBtn.addEventListener('click', async () => {
-            if (!window.confirm(`Xóa cuộc trò chuyện "${lt.title}"?`)) return;
-            await fetch(`/api/letters?id=${lt.id}`, { method: 'DELETE', credentials: 'same-origin' });
-            loadContactLetters(user, null);
+            if (await letterRequest(`/api/letters?id=${lt.id}`, { method: 'DELETE' }, `Xóa cuộc trò chuyện "${lt.title}"?`)) {
+              loadContactLetters(user, null);
+            }
           });
           rowWrap.append(item, delBtn);
           list.appendChild(rowWrap);
@@ -811,7 +990,6 @@
 
   async function loadMyMessages(activeId = null) {
     if (!myMessagesList) return;
-    if (sendLetterForm) sendLetterForm.hidden = Boolean(activeId);
     myMessagesList.textContent = 'Đang tải tin nhắn...';
     try {
       const box = new URLSearchParams(window.location.search).get('box') || 'doan_sinh';
@@ -849,45 +1027,46 @@
         const body = document.createElement('p');
         body.style.whiteSpace = 'pre-wrap';
         body.textContent = lt.body;
+        if (lt.recalled) body.classList.add('is-recalled');
         card.append(title, meta, body);
+        appendMessageImage(card, lt);
+        if (!lt.recalled && signedInUser?.role === 'doan_sinh') {
+          const recallBtn = smallButton('Thu hồi tin nhắn');
+          recallBtn.addEventListener('click', async () => {
+            if (await recallRequest({ letterId: lt.id })) loadMyMessages(activeId);
+          });
+          card.appendChild(recallBtn);
+        }
         if (lt.replies && lt.replies.length) {
           const repliesBox = document.createElement('div');
           repliesBox.style.cssText = 'margin-top:8px;padding-left:10px;border-left:3px solid #4a7c59;';
           lt.replies.forEach((rp) => {
-            const rpItem = document.createElement('p');
-            rpItem.style.cssText = 'margin:4px 0;font-size:0.9rem;';
-            rpItem.textContent = `${rp.sender_name} (${rp.created_at}): ${rp.body}`;
+            const rpItem = document.createElement('div');
+            rpItem.className = 'msg-row';
+            const text = document.createElement('div');
+            text.style.cssText = 'margin:4px 0;font-size:0.9rem;flex:1;';
+            const textLine = document.createElement('p');
+            textLine.textContent = `${rp.sender_name} (${rp.created_at}): ${rp.body}`;
+            if (rp.recalled) textLine.classList.add('is-recalled');
+            text.appendChild(textLine);
+            appendMessageImage(text, rp);
+            rpItem.appendChild(text);
+            if (!rp.recalled && rp.sender_id === signedInUser?.id && signedInUser?.role === 'doan_sinh') {
+              const recallBtn = smallButton('Thu hồi');
+              recallBtn.addEventListener('click', async () => {
+                if (await recallRequest({ replyId: rp.id })) loadMyMessages(activeId);
+              });
+              rpItem.appendChild(recallBtn);
+            }
             repliesBox.appendChild(rpItem);
           });
           card.appendChild(repliesBox);
         }
-        const replyForm = document.createElement('form');
-        replyForm.style.cssText = 'display:flex;gap:8px;margin-top:10px;';
-        const replyInput = document.createElement('textarea');
-        replyInput.rows = 1;
-        replyInput.required = true;
-        replyInput.placeholder = 'Nhắn tiếp... (Enter để gửi, Shift+Enter xuống dòng)';
-        replyInput.style.cssText = 'flex:1;resize:vertical;min-height:38px;padding:8px 10px;';
-        bindEnterSubmit(replyInput, replyForm);
-        const replyBtn = document.createElement('button');
-        replyBtn.type = 'submit';
-        replyBtn.className = 'btn btn-primary btn-sm';
-        replyBtn.textContent = 'Gửi';
-        replyForm.append(replyInput, replyBtn);
-        replyForm.addEventListener('submit', async (ev) => {
-          ev.preventDefault();
-          const text = replyInput.value.trim();
-          if (!text) return;
-          replyBtn.disabled = true;
-          await fetch('/api/letters/reply', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({ letterId: lt.id, body: text }),
-          });
-          loadMyMessages(activeId);
-        });
-        card.appendChild(replyForm);
+        card.appendChild(buildReplyForm({
+          placeholder: 'Nhắn tiếp... (Enter để gửi, Shift+Enter xuống dòng)',
+          sendLabel: 'Gửi',
+          onSent: () => loadMyMessages(activeId),
+        }, lt.id));
         myMessagesList.appendChild(card);
         return;
       }
@@ -916,10 +1095,23 @@
   if (myMessagesBtn && myMessagesDialog) {
     myMessagesBtn.addEventListener('click', () => {
       accountMenu.open = false;
-      if (sendLetterForm) sendLetterForm.reset();
-      if (sendLetterStatus) sendLetterStatus.textContent = '';
       myMessagesDialog.showModal();
       loadMyMessages();
+    });
+  }
+
+  const contactOpenBtn = document.getElementById('contact-open-link');
+  const contactDialog = document.getElementById('contact-dialog');
+  const letterImagePicker = createImagePicker();
+  const letterImageSlot = document.getElementById('send-letter-image-slot');
+  if (letterImageSlot) letterImageSlot.append(letterImagePicker.button, letterImagePicker.input, letterImagePicker.preview);
+  if (contactOpenBtn && contactDialog) {
+    contactOpenBtn.addEventListener('click', () => {
+      accountMenu.open = false;
+      if (sendLetterForm) sendLetterForm.reset();
+      letterImagePicker.clear();
+      if (sendLetterStatus) sendLetterStatus.textContent = '';
+      contactDialog.showModal();
     });
   }
 
@@ -938,13 +1130,19 @@
           body: JSON.stringify({
             title: sendLetterForm.elements.title.value.trim(),
             body: sendLetterForm.elements.body.value.trim(),
+            image: letterImagePicker.image,
           }),
         });
         const data = await res.json();
         if (sendLetterStatus) sendLetterStatus.textContent = data.message || data.error || 'Đã gửi thư.';
         if (res.ok) {
           sendLetterForm.reset();
-          loadMyMessages();
+          letterImagePicker.clear();
+          closeDialogEl(contactDialog);
+          if (myMessagesDialog) {
+            myMessagesDialog.showModal();
+            loadMyMessages();
+          }
         }
       } catch {
         if (sendLetterStatus) sendLetterStatus.textContent = 'Không thể gửi thư. Vui lòng thử lại.';
@@ -1016,6 +1214,313 @@
     }
   }
 
+  /* Cài đặt → Quyền riêng tư & thông tin thành viên */
+  async function loadSettingsPage() {
+    const fieldsBox = document.getElementById('privacy-fields');
+    const status = document.getElementById('privacy-status');
+    const directoryList = document.getElementById('directory-list');
+    const directoryNote = document.getElementById('directory-note');
+    if (!fieldsBox) return;
+    try {
+      const res = await fetch('/api/privacy', { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Không tải được cài đặt.');
+      fieldsBox.replaceChildren(...Object.entries(data.fields).map(([key, label]) => {
+        const row = document.createElement('fieldset');
+        row.className = 'privacy-row';
+        const legend = document.createElement('legend');
+        legend.textContent = label;
+        row.appendChild(legend);
+        [['public', 'Công khai'], ['private', 'Riêng tư']].forEach(([value, text]) => {
+          const lab = document.createElement('label');
+          const input = document.createElement('input');
+          input.type = 'radio';
+          input.name = key;
+          input.value = value;
+          input.checked = (value === 'public') === Boolean(data.settings[key]);
+          lab.append(input, ' ' + text);
+          row.appendChild(lab);
+        });
+        return row;
+      }));
+    } catch (error) {
+      if (status) status.textContent = error.message;
+    }
+    await loadDirectory();
+
+    async function loadDirectory() {
+      try {
+        const res = await fetch('/api/directory', { credentials: 'same-origin' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Không tải được danh sách.');
+        directoryNote.textContent = data.seeAll
+          ? 'Bạn là Admin nên xem được tất cả thông tin của mọi thành viên.'
+          : 'Chỉ hiển thị những thông tin mà thành viên đã để Công khai.';
+        const keys = Object.keys(data.fields);
+        const wrap = document.createElement('div');
+        wrap.className = 'tracking-table-wrap';
+        const table = document.createElement('table');
+        table.className = 'tracking-table';
+        const head = document.createElement('tr');
+        ['Họ và tên', 'Vai trò', ...keys.map((k) => data.fields[k])].forEach((t) => {
+          const th = document.createElement('th');
+          th.textContent = t;
+          head.appendChild(th);
+        });
+        const thead = document.createElement('thead');
+        thead.appendChild(head);
+        const tbody = document.createElement('tbody');
+        data.members.forEach((m) => {
+          const tr = document.createElement('tr');
+          const values = [m.fullName + (m.isSelf ? ' (bạn)' : ''), roleLabel(m)];
+          keys.forEach((k) => {
+            if (!(k in m)) values.push('🔒 Riêng tư');
+            else if (k === 'gender') values.push(m.gender === 'nam' ? 'Nam' : m.gender === 'nu' ? 'Nữ' : '—');
+            else if (k === 'branch') values.push(branchLabel(m));
+            else if (k === 'birthDate' && m.birthDate) values.push(m.birthDate.split('-').reverse().join('/'));
+            else values.push(m[k] === '' || m[k] == null ? '—' : String(m[k]));
+          });
+          values.forEach((v) => {
+            const td = document.createElement('td');
+            td.textContent = v;
+            if (v === '🔒 Riêng tư') td.className = 'is-private';
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        table.append(thead, tbody);
+        wrap.appendChild(table);
+        directoryList.replaceChildren(wrap);
+      } catch (error) {
+        directoryList.textContent = error.message;
+      }
+    }
+
+    const form = document.getElementById('privacy-form');
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = '1';
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const settings = {};
+        form.querySelectorAll('input[type="radio"]:checked').forEach((input) => {
+          settings[input.name] = input.value === 'public';
+        });
+        status.textContent = 'Đang lưu…';
+        try {
+          const res = await fetch('/api/privacy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ settings }),
+          });
+          const data = await res.json();
+          status.textContent = data.message || data.error || '';
+          if (res.ok) await loadDirectory();
+        } catch {
+          status.textContent = 'Không kết nối được máy chủ. Vui lòng thử lại.';
+        }
+      });
+    }
+  }
+
+  /* Tổng quan (Huynh trưởng / Admin) */
+  function renderOverviewChart(data) {
+    const box = document.getElementById('overview-chart');
+    const W = 600; const H = 140; const padX = 18; const top = 20; const bottom = 22;
+    const known = data.months.filter((v) => v !== null);
+    const max = Math.max(...known, 1);
+    const min = Math.min(...known, 0);
+    const span = Math.max(max - min, 1);
+    const x = (i) => padX + (i * (W - padX * 2)) / 11;
+    const y = (v) => top + (1 - (v - min) / span) * (H - top - bottom);
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('aria-hidden', 'true');
+    const add = (tag, attrs, text) => {
+      const el = document.createElementNS(NS, tag);
+      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+      if (text !== undefined) el.textContent = text;
+      svg.appendChild(el);
+      return el;
+    };
+    const points = data.months.map((v, i) => (v === null ? null : [x(i), y(v), v]));
+    const drawn = points.filter(Boolean);
+    if (drawn.length > 1) {
+      const line = drawn.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L');
+      add('path', { d: `M${drawn[0][0]},${H - bottom} L${line} L${drawn[drawn.length - 1][0]},${H - bottom} Z`, fill: 'rgba(255,255,255,0.14)' });
+      add('path', { d: `M${line}`, fill: 'none', stroke: '#e4f2bc', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+    }
+    points.forEach((p, i) => {
+      const isNow = i === data.currentMonth - 1;
+      if (p) {
+        add('circle', { cx: p[0], cy: p[1], r: isNow ? 4 : 3, fill: isNow ? '#fff' : '#e4f2bc' });
+        add('text', { x: p[0], y: p[1] - 8, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': isNow ? 800 : 600, fill: '#fff' }, String(p[2]));
+      }
+      add('text', { x: x(i), y: H - 6, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': isNow ? 800 : 500, fill: isNow ? '#fff' : 'rgba(255,255,255,0.78)' }, `T${i + 1}`);
+    });
+    box.replaceChildren(svg);
+    document.getElementById('overview-chart-caption').textContent = `Biểu đồ 12 tháng · Năm ${data.year}`;
+  }
+
+  async function askOverview(question) {
+    const box = document.getElementById('overview-answer');
+    if (!box) return;
+    box.hidden = false;
+    box.replaceChildren();
+    const asked = document.createElement('p');
+    asked.className = 'overview-asked';
+    asked.textContent = `Bạn hỏi: “${question}”`;
+    box.appendChild(asked);
+    try {
+      const res = await fetch(`/api/overview/search?q=${encodeURIComponent(question)}`, { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Không trả lời được.');
+      const title = document.createElement('h3');
+      title.textContent = data.title;
+      box.appendChild(title);
+      if (data.items.length) {
+        const list = document.createElement('ul');
+        list.className = 'overview-answer-list';
+        data.items.forEach((item) => {
+          const li = document.createElement('li');
+          const main = document.createElement('strong');
+          main.textContent = item.primary;
+          const sub = document.createElement('span');
+          sub.textContent = item.rank && /liên tục/.test(item.secondary) ? `🔥 ${item.secondary}` : item.secondary;
+          if (item.initials) {
+            li.className = 'overview-rank-row';
+            const avatar = document.createElement('span');
+            avatar.className = `overview-avatar overview-badge-${item.avatarKey || 'thieu'}`;
+            avatar.textContent = item.initials;
+            const text = document.createElement('div');
+            text.className = 'overview-rank-text';
+            text.append(main, sub);
+            const right = document.createElement('div');
+            right.className = 'overview-rank-right';
+            const big = document.createElement('strong');
+            big.textContent = item.right;
+            if (item.rightTone) big.dataset.tone = item.rightTone;
+            right.appendChild(big);
+            if (item.rightSub) {
+              const small = document.createElement('span');
+              small.textContent = item.rightSub;
+              right.appendChild(small);
+            }
+            if (item.rank) {
+              const rank = document.createElement('span');
+              rank.className = `overview-rank overview-rank-${Math.min(item.rank, 4)}`;
+              rank.textContent = String(item.rank);
+              li.append(rank, avatar, text, right);
+            } else {
+              li.append(avatar, text, right);
+            }
+          } else {
+            li.append(main, sub);
+          }
+          list.appendChild(li);
+        });
+        box.appendChild(list);
+      }
+      if (data.table) {
+        const tbl = document.createElement('div');
+        tbl.className = 'overview-compare';
+        const head = document.createElement('div');
+        head.className = 'overview-compare-row overview-compare-head';
+        head.append(document.createElement('span'));
+        data.table.columns.forEach((c) => {
+          const cell = document.createElement('span');
+          cell.textContent = c;
+          head.appendChild(cell);
+        });
+        head.append(document.createElement('span'));
+        tbl.appendChild(head);
+        data.table.rows.forEach((row) => {
+          const line = document.createElement('div');
+          line.className = 'overview-compare-row';
+          const label = document.createElement('span');
+          label.textContent = row.label;
+          const a = document.createElement('span');
+          a.textContent = row.a;
+          const b = document.createElement('strong');
+          b.textContent = row.b;
+          const pill = document.createElement('span');
+          pill.className = `overview-delta overview-delta-${row.delta.trend}`;
+          pill.textContent = row.delta.text;
+          line.append(label, a, b, pill);
+          tbl.appendChild(line);
+        });
+        box.appendChild(tbl);
+      }
+      if (data.note) {
+        const note = document.createElement('p');
+        note.className = 'overview-answer-note';
+        note.textContent = data.note;
+        box.appendChild(note);
+      }
+    } catch (error) {
+      const err = document.createElement('p');
+      err.className = 'overview-answer-note';
+      err.textContent = error.message;
+      box.appendChild(err);
+    }
+  }
+
+  const overviewSearchForm = document.getElementById('overview-search-form');
+  if (overviewSearchForm) {
+    const input = document.getElementById('overview-search-input');
+    overviewSearchForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const question = input.value.trim();
+      if (question) askOverview(question);
+    });
+    document.querySelectorAll('#overview-chips .overview-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        input.value = chip.textContent.trim();
+        askOverview(input.value);
+      });
+    });
+  }
+
+  async function loadOverview() {
+    const status = document.getElementById('overview-status');
+    const grid = document.getElementById('overview-grid');
+    if (!status || !grid) return;
+    status.textContent = 'Đang tải tổng quan...';
+    try {
+      const res = await fetch('/api/overview', { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Không tải được tổng quan.');
+      document.getElementById('overview-total').textContent = String(data.total);
+      const change = document.getElementById('overview-change');
+      const sign = data.change > 0 ? '▲ +' : data.change < 0 ? '▼ ' : '● ';
+      change.textContent = `${sign}${data.change}`;
+      change.dataset.trend = data.change > 0 ? 'up' : data.change < 0 ? 'down' : 'flat';
+      renderOverviewChart(data);
+      const list = document.getElementById('overview-branches');
+      list.replaceChildren();
+      data.branches.forEach((b) => {
+        const li = document.createElement('li');
+        li.className = 'overview-branch';
+        const badge = document.createElement('span');
+        badge.className = `overview-badge overview-badge-${b.key}`;
+        badge.textContent = String(b.total);
+        const info = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = b.label;
+        const sub = document.createElement('p');
+        sub.textContent = `${b.nam} nam · ${b.nu} nữ`;
+        info.append(name, sub);
+        li.append(badge, info);
+        list.appendChild(li);
+      });
+      status.textContent = '';
+      grid.hidden = false;
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+
   async function syncAuthState() {
     if (IS_FILE_PROTOCOL) return;
     try {
@@ -1024,7 +1529,7 @@
       const user = data.authenticated ? data.user : null;
       const isStaff = ['huynh_truong', 'admin'].includes(user?.role);
       const isPendingHT = user?.role === 'doan_sinh' && user?.requestedRole === 'huynh_truong';
-      if (privatePage && (!user || ((page === 'tracking' || page === 'staff-announcements') && !isStaff) || (page === 'management' && user.role !== 'admin'))) {
+      if (privatePage && (!user || ((page === 'tracking' || page === 'staff-announcements' || page === 'overview') && !isStaff) || (page === 'management' && user.role !== 'admin'))) {
         window.location.replace(homePath);
         return;
       }
@@ -1033,6 +1538,11 @@
       const contactPage = document.getElementById('contact-page');
       if (contactPage) contactPage.hidden = page !== 'contact';
       if (page === 'contact' && activeContactLetterId === null) loadContactLetters(user);
+      const overviewPage = document.getElementById('overview-page');
+      if (overviewPage) overviewPage.hidden = !(page === 'overview' && isStaff);
+      const overviewNavLink = document.getElementById('overview-nav-link');
+      if (overviewNavLink) overviewNavLink.hidden = !isStaff;
+      if (page === 'overview' && isStaff && signedInUser?.id !== user?.id) loadOverview();
       const trackingPage = document.getElementById('tracking-page');
       if (trackingPage) trackingPage.hidden = !(page === 'tracking' && isStaff);
       const staffAnnouncementsPage = document.getElementById('staff-announcements-page');
@@ -1040,9 +1550,15 @@
       const identityChanged = signedInUser?.id !== user?.id;
       const roleChanged = signedInUser?.role !== user?.role;
       signedInUser = user;
+      if (!page && (identityChanged || roleChanged) && monthEventsMap.size) updateSelectedDaySheet(selectedIsoDate);
+      const settingsPage = document.getElementById('settings-page');
+      if (settingsPage) settingsPage.hidden = !(page === 'settings' && user);
+      if (page === 'settings' && user && identityChanged) loadSettingsPage();
       memberToolsLink.hidden = !['doan_sinh', 'huynh_truong', 'admin'].includes(user?.role);
       const myMessagesLink = document.getElementById('my-messages-link');
       if (myMessagesLink) myMessagesLink.hidden = user?.role !== 'doan_sinh';
+      const contactOpenLink = document.getElementById('contact-open-link');
+      if (contactOpenLink) contactOpenLink.hidden = user?.role !== 'doan_sinh';
       const contactNavLink = document.getElementById('contact-nav-link');
       if (contactNavLink) contactNavLink.hidden = user?.role !== 'huynh_truong';
       const adminDsMsgLink = document.getElementById('admin-ds-msg-link');
@@ -1065,7 +1581,11 @@
         if (headerLoggedOut) headerLoggedOut.hidden = true;
         if (headerLoggedIn) headerLoggedIn.hidden = false;
         if (headerUserName) {
-          headerUserName.textContent = `${user.fullName} · ${roleLabel(user)}`;
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'user-pill-name';
+          nameSpan.textContent = shortName(user.fullName);
+          headerUserName.replaceChildren(nameSpan);
+          headerUserName.title = user.fullName;
         }
         if (user.role === 'admin') checkPendingHuynhTruong();
         refreshLetterUnread(user);
@@ -1199,11 +1719,29 @@
     const locationField = document.getElementById('admin-cal-location');
     const notesField = document.getElementById('admin-cal-notes');
     dateField.value = vietnamDate();
+    dateField.min = vietnamDate();
+    const timeStart = document.getElementById('admin-cal-time-start');
+    const timeEnd = document.getElementById('admin-cal-time-end');
+    // Nội dung lịch mặc định viết hoa chữ cái đầu
+    const capFirst = (text) => text.trim().replace(/\p{L}/u, (ch) => ch.toLocaleUpperCase('vi'));
+    for (const field of [titleField, locationField, notesField]) {
+      field.setAttribute('autocapitalize', 'sentences');
+      field.addEventListener('blur', () => { field.value = capFirst(field.value); });
+    }
     adminCalForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      for (const field of [titleField, locationField, notesField]) field.value = capFirst(field.value);
       const eventDate = dateField.value;
       const title = titleField.value.trim();
-      const timeRange = document.getElementById('admin-cal-time').value.trim();
+      if (eventDate < vietnamDate()) {
+        adminCalMsg.textContent = 'Chỉ được thêm sự kiện từ hôm nay trở đi, không thể thêm vào quá khứ.';
+        return;
+      }
+      if (!timeStart.value || !timeEnd.value || timeEnd.value <= timeStart.value) {
+        adminCalMsg.textContent = 'Giờ kết thúc phải sau giờ bắt đầu.';
+        return;
+      }
+      const timeRange = `${timeStart.value} – ${timeEnd.value}`;
       const location = locationField.value.trim();
       const summary = notesField.value.trim();
       const submit = adminCalForm.querySelector('button[type="submit"]');
@@ -1221,6 +1759,7 @@
         if (res.ok) {
           titleField.value = '';
           notesField.value = '';
+          document.dispatchEvent(new CustomEvent('gdpt:calendar-changed'));
         }
       } catch {
         adminCalMsg.textContent = 'Không kết nối được máy chủ. Vui lòng thử lại.';
@@ -1617,6 +2156,30 @@
       const description = item.querySelector('.compact-detail-desc');
       description.hidden = !event.summary;
       description.textContent = event.summary || '';
+      if ((event.id || event.autoKind) && ['huynh_truong', 'admin'].includes(signedInUser?.role)) {
+        const deleteUrl = event.id
+          ? `/api/admin/calendar?id=${event.id}`
+          : `/api/admin/calendar/auto?date=${isoDate}&kind=${event.autoKind}`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-secondary btn-sm btn-danger compact-detail-delete';
+        del.textContent = 'Xóa sự kiện';
+        del.addEventListener('click', async () => {
+          if (!window.confirm(`Xóa sự kiện "${event.title}" khỏi lịch?`)) return;
+          del.disabled = true;
+          try {
+            const res = await fetch(deleteUrl, { method: 'DELETE', credentials: 'same-origin' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'Không thể xóa sự kiện.');
+            renderedCalendar = '';
+            await renderCalendarMonth(calYear, calMonth);
+          } catch (error) {
+            window.alert(error.message);
+            del.disabled = false;
+          }
+        });
+        item.querySelector('.compact-day-event').appendChild(del);
+      }
       return item;
     }));
 
@@ -1633,6 +2196,7 @@
 
     const request = ++calendarRequest;
     const nextEvents = new Map();
+    const hiddenAuto = new Set();
     if (!IS_FILE_PROTOCOL) {
       try {
         const res = await fetch(`/api/calendar?year=${year}&month=${month}`);
@@ -1640,6 +2204,7 @@
         if (res.ok) {
           const data = await res.json();
           (data.events || []).forEach((ev) => addCalendarEvent(nextEvents, ev.eventDate, ev));
+          (data.hiddenAuto || []).forEach((h) => hiddenAuto.add(`${h.date}|${h.kind}`));
         }
       } catch {
         if (renderedCalendar) return;
@@ -1652,8 +2217,10 @@
     for (let day = 1; day <= daysInMonth; day += 1) {
       const date = new Date(Date.UTC(year, month - 1, day));
       const iso = formatIso(year, month, day);
-      if (date.getUTCDay() === 0 && !nextEvents.get(iso)?.some((event) => event.category !== 'nghi-le')) {
+      if (date.getUTCDay() === 0 && !hiddenAuto.has(`${iso}|sunday`)
+          && !nextEvents.get(iso)?.some((event) => event.category !== 'nghi-le')) {
         addCalendarEvent(nextEvents, iso, {
+          autoKind: 'sunday',
           title: 'Sinh hoạt Chủ nhật GĐPT Giác Viên',
           timeRange: '13:30 – 16:30',
           location: 'Chùa Viên Giác',
@@ -1661,9 +2228,10 @@
         });
       }
       const lunar = vietnamLunarDate(date);
-      if (lunar.day === 14 || lunar.day === 30) {
+      if ((lunar.day === 14 || lunar.day === 30) && !hiddenAuto.has(`${iso}|samhoi`)) {
         const monthLabel = `${lunar.month}${lunar.leap ? ' nhuận' : ''}`;
         addCalendarEvent(nextEvents, iso, {
+          autoKind: 'samhoi',
           title: `Ngày ${lunar.day} tháng ${monthLabel} âm lịch – Lễ Sám hối`,
           lunarLabel: `${lunar.day}/${monthLabel} ÂL`,
           timeRange: '18:30 – 20:00',
@@ -1827,6 +2395,34 @@
       { threshold: 0.1, rootMargin: '0px 0px -24px 0px' }
     );
     revealItems.forEach((el) => revealObserver.observe(el));
+  }
+
+  /* Scroll-spy: cuộn tới mục nào thì mục đó trên menu có viền trên */
+  if (!page) {
+    const spyLinks = navLinks.filter((link) => (link.getAttribute('href') || '').startsWith('#'));
+    const spyTargets = spyLinks
+      .map((link) => ({ link, section: document.querySelector(link.getAttribute('href')) }))
+      .filter((item) => item.section);
+    let spyFrame = 0;
+    const updateSpy = () => {
+      spyFrame = 0;
+      const header = document.querySelector('.site-header');
+      const offset = (header ? header.offsetHeight : 0) + 80;
+      let current = null;
+      spyTargets.forEach((item) => {
+        const rect = item.section.getBoundingClientRect();
+        if (rect.top <= offset && rect.bottom > offset) current = item;
+      });
+      if (!current && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+        current = spyTargets[spyTargets.length - 1] || null;
+      }
+      spyTargets.forEach((item) => item.link.classList.toggle('is-current', item === current));
+    };
+    window.addEventListener('scroll', () => {
+      if (!spyFrame) spyFrame = requestAnimationFrame(updateSpy);
+    }, { passive: true });
+    window.addEventListener('resize', updateSpy);
+    updateSpy();
   }
 
   syncAuthState();

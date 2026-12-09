@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import time
+import unicodedata
 import zipfile
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -12,6 +13,7 @@ from xml.sax.saxutils import escape
 
 
 STAFF = ("huynh_truong", "admin")
+MAX_SEARCH_MONTHS = 50
 STATUS_LABELS = {"present": "Có", "excused": "Vắng", "absent": "Vắng0"}
 VIETNAM = dt.timezone(dt.timedelta(hours=7))
 
@@ -163,16 +165,27 @@ class MemberFeatures:
         if path in ("/api/auth/google/start", "/api/auth/google/callback"):
             self.google_auth(path, query)
             return True
-        if path not in ("/api/notices", "/api/reviews", "/api/tracking", "/api/tracking/export"):
+        if path not in ("/api/notices", "/api/reviews", "/api/tracking", "/api/tracking/export", "/api/overview", "/api/overview/search"):
             return False
         with self.db() as conn:
             user = self.get_authenticated_user(conn)
             if not user:
                 self.send_json(401, {"error": "Vui lòng đăng nhập lại."})
+            elif path in ("/api/overview", "/api/overview/search"):
+                if user["role"] not in STAFF:
+                    self.send_json(403, {"error": "Chỉ Huynh trưởng và Admin mới xem được tổng quan."})
+                elif path == "/api/overview":
+                    self.send_json(200, self.overview(conn))
+                else:
+                    question = query.get("q", [""])[0].strip()[:120]
+                    if not question:
+                        self.send_json(400, {"error": "Vui lòng nhập câu hỏi."})
+                    else:
+                        self.send_json(200, self.search_answer(conn, question))
             elif path == "/api/notices":
                 rows = conn.execute(
                     "SELECT n.*, r.notice_id IS NOT NULL AS read FROM notices n "
-                    "LEFT JOIN notice_reads r ON r.notice_id = n.id AND r.user_id = ? ORDER BY n.id DESC",
+                    "LEFT JOIN notice_reads r ON r.notice_id = n.id AND r.user_id = ? WHERE n.kind = 'staff' ORDER BY n.id DESC",
                     (user["id"],),
                 )
                 self.send_json(200, {"notices": [dict(row) for row in rows]})
@@ -198,6 +211,334 @@ class MemberFeatures:
             else:
                 self.tracking(conn, path, query)
         return True
+
+    # ------------------------------------------------------------------
+    # Thanh hỏi nhanh ở trang Tổng quan (chỉ Huynh trưởng / Admin)
+    # ------------------------------------------------------------------
+    SUPPORT_PHONE = "0868883376"
+
+    @staticmethod
+    def fold(text):
+        text = unicodedata.normalize("NFD", str(text or "").lower().replace("đ", "d"))
+        return re.sub(r"\s+", " ", "".join(c for c in text if unicodedata.category(c) != "Mn")).strip()
+
+    @staticmethod
+    def add_months(day, delta):
+        month_index = day.year * 12 + day.month - 1 + delta
+        year, month = divmod(month_index, 12)
+        month += 1
+        last = (dt.date(year + (month == 12), month % 12 + 1, 1) - dt.timedelta(days=1)).day
+        return dt.date(year, month, min(day.day, last))
+
+    def session_dates(self, conn, start, end):
+        events = conn.execute(
+            "SELECT event_date, category FROM calendar_events WHERE event_date BETWEEN ? AND ?",
+            (start.isoformat(), end.isoformat()),
+        ).fetchall()
+        dates = {r[0] for r in events if r[1] == "sinh-hoat"}
+        off = {r[0] for r in events if r[1] == "nghi-le"}
+        day = start
+        while day <= end:
+            if day.weekday() == 6:
+                dates.add(day.isoformat())
+            day += dt.timedelta(days=1)
+        return dates - off
+
+    def attendance_stats(self, conn, members, start, end):
+        sessions = self.session_dates(conn, start, end)
+        records = {}
+        for row in conn.execute(
+            "SELECT user_id, event_date, status FROM attendance WHERE event_date BETWEEN ? AND ?",
+            (start.isoformat(), end.isoformat()),
+        ):
+            records.setdefault(row[0], {})[row[1]] = row[2]
+        marked = {d for history in records.values() for d in history}
+        stats = []
+        for m in members:
+            history = records.get(m["id"], {})
+            eligible = {d for d in sessions if d >= m["joined"]}
+            present = sum(1 for d, s in history.items() if s == "present")
+            away = sum(1 for s in history.values() if s in ("excused", "absent"))
+            excused = sum(1 for s in history.values() if s == "excused")
+            total = len(eligible | set(history))
+            # Chuỗi buổi liên tục: đếm lùi từ buổi gần nhất đã có điểm danh
+            streak = 0
+            for d in sorted(eligible | set(history), reverse=True):
+                if d not in marked:
+                    continue
+                if history.get(d) != "present":
+                    break
+                streak += 1
+            # Vắng liên tiếp: các buổi đã điểm danh gần nhất mà bạn không có mặt
+            absent_streak = 0
+            for d in sorted(eligible | set(history), reverse=True):
+                if d not in marked:
+                    continue
+                if history.get(d) == "present":
+                    break
+                absent_streak += 1
+            stats.append({**m, "present": present, "away": away, "excused": excused, "total": total,
+                          "streak": streak, "absent_streak": absent_streak, "rate": present / total if total else 0.0})
+        return stats
+
+    def search_answer(self, conn, question):
+        fold = self.fold
+        q = fold(question)
+        today = local_today()
+        rows = [dict(r) for r in conn.execute(
+            "SELECT id, full_name, phap_danh, birth_date, branch, gender, phone, role, "
+            "substr(created_at, 1, 10) AS joined FROM users "
+            "WHERE role IN ('doan_sinh', 'huynh_truong') AND is_locked = 0 ORDER BY full_name"
+        )]
+        for r in rows:
+            if r["phone"].startswith(("google:", "email:")):
+                r["phone"] = ""
+        kids = [r for r in rows if r["role"] == "doan_sinh"]
+
+        def branch_label(r):
+            if r["role"] == "huynh_truong":
+                return "Huynh Trưởng"
+            b = re.sub(r"\s*\([^)]*\)", "", r["branch"]).strip()
+            return "Oanh Vũ" if b.startswith("Ngành Đồng") else (b or "Chưa có ngành")
+
+        def branch_key(r):
+            if r["role"] == "huynh_truong":
+                return "huynh-truong"
+            b = r["branch"]
+            return "oanh-vu" if b.startswith("Ngành Đồng") else "thieu" if b.startswith("Ngành Thiếu") else "thanh" if b.startswith("Ngành Thanh") else "thieu"
+
+        def sex(r):
+            return {"nam": "Nam", "nu": "Nữ"}.get(r["gender"], "")
+
+        def person(r, extra=""):
+            return {"primary": r["full_name"] + (f" ({r['phap_danh']})" if r["phap_danh"] else ""),
+                    "secondary": " · ".join(x for x in (branch_label(r), sex(r), extra) if x)}
+
+        def result(title, items=None, note="", table=None):
+            return {"question": question, "title": title, "items": items or [], "note": note, "table": table}
+
+        def pct(x):
+            return f"{round(x * 100)}%"
+
+        def has(*keys):
+            return any(k in q for k in keys)
+
+        def initials(name):
+            words = name.split()[-2:]
+            return "".join(w[0] for w in words).upper()
+
+        def card(r, secondary, right="", tone="", rank=None, right_sub=""):
+            """Một hàng có ô chữ viết tắt (màu theo ngành), dùng cho các câu trả lời dạng danh sách."""
+            return {"primary": r["full_name"], "secondary": secondary, "initials": initials(r["full_name"]),
+                    "avatarKey": branch_key(r), "right": right, "rightTone": tone, "rank": rank, "rightSub": right_sub}
+
+        def with_alias(r):
+            return " · ".join(x for x in (branch_label(r), r["phap_danh"]) if x)
+
+        weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+        months_match = re.search(r"(\d+)\s*thang", q)
+
+        if has("sinh nhat"):
+            m = re.search(r"thang\s*(\d{1,2})", q)
+            if m and 1 <= int(m.group(1)) <= 12:
+                month = int(m.group(1))
+                hits = []
+                for r in rows:
+                    parts = r["birth_date"].split("-")
+                    if len(parts) == 3 and parts[1].isdigit() and int(parts[1]) == month:
+                        hits.append((int(parts[2]), r))
+                hits.sort(key=lambda x: x[0])
+                if not hits:
+                    return result(f"Sinh nhật tháng {month}", note=f"Không có ai sinh nhật trong tháng {month}.")
+                return result(f"{len(hits)} sinh nhật trong tháng {month}",
+                              [card(r, with_alias(r), f"{d:02d}/{month:02d}") for d, r in hits[:20]])
+            hits = []
+            for r in rows:
+                parts = r["birth_date"].split("-")
+                if len(parts) != 3 or not all(p.isdigit() for p in parts):
+                    continue
+                month_, day_ = int(parts[1]), int(parts[2])
+                for year in (today.year, today.year + 1):
+                    try:
+                        when = dt.date(year, month_, day_)
+                    except ValueError:
+                        when = dt.date(year, 2, 28)
+                    if today <= when <= today + dt.timedelta(days=30):
+                        hits.append((when, r))
+                        break
+            hits.sort(key=lambda x: (x[0], x[1]["full_name"]))
+            if not hits:
+                return result("Sinh nhật trong 30 ngày tới", note="Không có ai sinh nhật trong 30 ngày tới.")
+            return result(f"{len(hits)} sinh nhật trong 30 ngày tới",
+                          [card(r, with_alias(r), f"{weekdays[w.weekday()]} {w.day:02d}/{w.month:02d}") for w, r in hits[:20]])
+
+        def ranked(r, rank, secondary, right, right_sub):
+            return card(r, secondary, right, rank=rank, right_sub=right_sub)
+
+        too_many = "Vui lòng chọn từ 50 tháng trở lại (từ 1 đến 50 tháng)."
+        if months_match and not 1 <= int(months_match.group(1)) <= MAX_SEARCH_MONTHS and has("duy tri", "chuyen can", "tot nhat"):
+            return result("Số tháng chưa hợp lệ", note=too_many)
+
+        if has("duy tri", "chuyen can", "tot nhat"):
+            n = int(months_match.group(1)) if months_match else 6
+            stats = [s for s in self.attendance_stats(conn, kids, self.add_months(today, -n), today) if s["present"]]
+            stats.sort(key=lambda s: (-s["rate"], -s["present"], -s["streak"], s["full_name"]))
+            if not stats:
+                return result(f"Duy trì tốt nhất {n} tháng", note="Chưa có dữ liệu điểm danh trong khoảng thời gian này.")
+            items = [ranked(s, i, f"{s['streak']} buổi liên tục", pct(s["rate"]),
+                            f"{s['present']}/{s['total']} buổi · {s['excused']}P") for i, s in enumerate(stats[:10], 1)]
+            return result(f"Top {len(items)} duy trì tốt nhất {n} tháng gần đây", items,
+                          "P = số buổi vắng có phép.")
+
+        if has("vang"):
+            stats = self.attendance_stats(conn, kids, self.add_months(today, -12), today)
+            hits = [s for s in stats if s["absent_streak"] >= 3]
+            hits.sort(key=lambda s: (-s["absent_streak"], s["full_name"]))
+            if not hits:
+                return result("Vắng từ 3 buổi liên tiếp", note="Hiện chưa có ai vắng từ 3 buổi liên tiếp.")
+            return result(f"{len(hits)} bạn vắng từ 3 buổi liên tiếp",
+                          [card(s, with_alias(s), f"{s['absent_streak']} buổi", tone="red") for s in hits[:10]])
+
+        if has("nam ngoai"):
+            last_year = self.add_months(today, -12)
+            this_start = dt.date(today.year, 1, 1)
+            last_start = dt.date(today.year - 1, 1, 1)
+
+            def head(day):
+                return sum(1 for r in kids if r["joined"] <= day.isoformat())
+
+            def staff_head(day):
+                return sum(1 for r in rows if r["role"] == "huynh_truong" and r["joined"] <= day.isoformat())
+
+            def participation(start, end):
+                stats = self.attendance_stats(conn, kids, start, end)
+                total = sum(s["total"] for s in stats)
+                return sum(s["present"] for s in stats) / total if total else None
+
+            def delta(a, b, percent=False):
+                if a is None or b is None:
+                    return {"text": "–", "trend": "flat"}
+                diff = round((b - a) * 100) if percent else b - a
+                if diff == 0:
+                    return {"text": "0%" if percent else "0", "trend": "flat"}
+                body = f"{abs(diff)}%" if percent else str(abs(diff))
+                return {"text": f"{'▲ +' if diff > 0 else '▼ -'}{body}", "trend": "up" if diff > 0 else "down"}
+
+            then_p, now_p = participation(last_start, last_year), participation(this_start, today)
+            rows_t = [
+                {"label": "Đoàn sinh", "a": str(head(last_year)), "b": str(head(today)), "delta": delta(head(last_year), head(today))},
+                {"label": "Huynh trưởng", "a": str(staff_head(last_year)), "b": str(staff_head(today)), "delta": delta(staff_head(last_year), staff_head(today))},
+                {"label": "Tham gia", "a": pct(then_p) if then_p is not None else "–", "b": pct(now_p) if now_p is not None else "–", "delta": delta(then_p, now_p, True)},
+            ]
+            return result(f"So với cùng kỳ {today.year - 1}", note="Sĩ số tính theo ngày tạo tài khoản.",
+                          table={"columns": [str(today.year - 1), str(today.year)], "rows": rows_t})
+
+        if has("quay lai"):
+            counts = {}
+            for row in conn.execute("SELECT substr(event_date, 1, 7) AS ym, COUNT(*) FROM attendance WHERE status = 'present' GROUP BY ym"):
+                counts[row[0]] = row[1]
+            if not counts:
+                return result("Tháng đoàn sinh đi sinh hoạt đông nhất", note="Chưa có dữ liệu điểm danh.")
+            best = sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:5]
+            return result("Tháng đoàn sinh đi sinh hoạt đông nhất",
+                          [{"primary": f"Tháng {ym[5:7]}/{ym[:4]}", "secondary": f"{n} lượt có mặt"} for ym, n in best])
+
+        if has("huynh truong"):
+            staff = [r for r in rows if r["role"] == "huynh_truong"]
+            if not staff:
+                return result("Huynh trưởng", note="Chưa có huynh trưởng nào.")
+            return result(f"Huynh trưởng ({len(staff)} người)", [person(r, r["phone"]) for r in staff])
+
+        if has("si so", "bao nhieu", "tong so", "so luong"):
+            groups = [("Oanh Vũ", [r for r in kids if r["branch"].startswith("Ngành Đồng")]),
+                      ("Ngành Thiếu", [r for r in kids if r["branch"].startswith("Ngành Thiếu")]),
+                      ("Ngành Thanh", [r for r in kids if r["branch"].startswith("Ngành Thanh")]),
+                      ("Huynh trưởng", [r for r in rows if r["role"] == "huynh_truong"])]
+            items = [{"primary": f"{name}: {len(g)}", "secondary": f"{sum(1 for r in g if r['gender'] == 'nam')} nam · {sum(1 for r in g if r['gender'] == 'nu')} nữ"} for name, g in groups]
+            return result(f"Sĩ số: {len(kids)} đoàn sinh · {len(groups[3][1])} huynh trưởng", items)
+
+        stop = {"so", "lien", "he", "sdt", "dien", "thoai", "phone", "cua", "ai", "la", "tim", "xem"}
+        words = [w for w in q.split() if w not in stop and len(w) >= 2]
+
+        def matches_name(r):
+            name = fold(r["full_name"])
+            alias = fold(r["phap_danh"])
+            if name and name in q or alias and alias in q:
+                return True
+            return bool(words) and all(w in name.split() or (alias and w in alias.split()) for w in words)
+
+        named = [r for r in rows if matches_name(r)]
+        if has("lien he", "sdt", "so dien thoai", "dien thoai", "phone"):
+            if named:
+                return result("Số liên hệ", [person(r, r["phone"] or "chưa có số") for r in named[:5]])
+            return result("Số liên hệ hỗ trợ", [{"primary": self.SUPPORT_PHONE, "secondary": "Số hỗ trợ của GĐPT Giác Viên"}],
+                          "Muốn xem số của một người, hãy ghi thêm tên, ví dụ: “số liên hệ Ngọc”.")
+
+        if named:
+            start = self.add_months(today, -6)
+            stats = {s["id"]: s for s in self.attendance_stats(conn, named[:5], start, today)}
+            items = []
+            for r in named[:5]:
+                s = stats[r["id"]]
+                age = ""
+                parts = r["birth_date"].split("-")
+                if len(parts) == 3 and parts[0].isdigit():
+                    age = f"{today.year - int(parts[0])} tuổi"
+                items.append(person(r, " · ".join(x for x in (age, r["phone"], f"có mặt {s['present']}/{s['total']} buổi (6 tháng)") if x)))
+            return result(f"Tìm thấy {len(named)} người", items)
+
+        return result("Chưa hiểu câu hỏi", note="Thử gõ tên một đoàn sinh, hoặc bấm câu hỏi gợi ý. Ô này trả lời được: sinh nhật, ai vắng nhiều, ai duy trì tốt nhất (có thể ghi số tháng, ví dụ “3 tháng”), so với năm ngoái, tháng hay quay lại, Huynh trưởng, sĩ số, số liên hệ.")
+
+    def overview(self, conn):
+        """Tổng quan: số đoàn sinh theo tháng trong năm, theo ngành/giới tính, và Huynh trưởng."""
+        today = local_today()
+        rows = [dict(r) for r in conn.execute(
+            "SELECT role, branch, gender, substr(created_at, 1, 10) AS joined "
+            "FROM users WHERE role IN ('doan_sinh', 'huynh_truong') AND is_locked = 0"
+        )]
+        members = [r for r in rows if r["role"] == "doan_sinh"]
+
+        def count_until(day):
+            return sum(1 for r in members if r["joined"] <= day.isoformat())
+
+        months = []
+        for month in range(1, 13):
+            first = dt.date(today.year, month, 1)
+            if first > today:
+                months.append(None)
+                continue
+            last = (dt.date(today.year + (month == 12), month % 12 + 1, 1) - dt.timedelta(days=1))
+            months.append(count_until(min(last, today)))
+        prev_month = today.month - 1 or 12
+        prev_year = today.year - (today.month == 1)
+        last_day_prev = (dt.date(prev_year + (prev_month == 12), prev_month % 12 + 1, 1) - dt.timedelta(days=1)).day
+        month_ago = dt.date(prev_year, prev_month, min(today.day, last_day_prev))
+        total = count_until(today)
+
+        def split(items):
+            return {
+                "total": len(items),
+                "nam": sum(1 for r in items if r["gender"] == "nam"),
+                "nu": sum(1 for r in items if r["gender"] == "nu"),
+            }
+
+        def in_branch(prefix):
+            return [r for r in members if r["branch"].startswith(prefix)]
+
+        branches = [
+            {"key": "oanh-vu", "label": "Oanh Vũ", **split(in_branch("Ngành Đồng"))},
+            {"key": "thieu", "label": "Ngành Thiếu", **split(in_branch("Ngành Thiếu"))},
+            {"key": "thanh", "label": "Ngành Thanh", **split(in_branch("Ngành Thanh"))},
+            {"key": "huynh-truong", "label": "Huynh Trưởng", **split([r for r in rows if r["role"] == "huynh_truong"])},
+        ]
+        return {
+            "year": today.year,
+            "currentMonth": today.month,
+            "total": total,
+            "change": total - count_until(month_ago),
+            "months": months,
+            "branches": branches,
+        }
 
     def tracking(self, conn, path, query):
         member_id = query.get("id", [""])[0]
@@ -266,10 +607,43 @@ class MemberFeatures:
                 member["schedule"] = schedule
             results.append(member)
         session_dates = sorted(all_dates)
+        month_label = ""
+        if not member_id:
+            # Bảng theo dõi chỉ tồn tại trong 1 tháng: mặc định tháng hiện tại, sang ngày 1 tự sang bảng mới.
+            month_raw = query.get("month", [""])[0] or today[:7]
+            try:
+                month_start = dt.date.fromisoformat(f"{month_raw[:7]}-01")
+            except ValueError:
+                month_start = today_dt.replace(day=1)
+            month_label = month_start.isoformat()[:7]
+            next_month = (month_start.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+            month_dates = set()
+            day = month_start + dt.timedelta(days=(6 - month_start.weekday()) % 7)
+            while day < next_month:
+                month_dates.add(day.isoformat())
+                day += dt.timedelta(days=7)
+            month_dates |= {d for d in dates if d.startswith(month_label)}
+            for history in recorded.values():
+                month_dates |= {d for d in history if d.startswith(month_label)}
+            session_dates = sorted(month_dates)
+            for member in results:
+                history = recorded.get(member["id"], {})
+                joined_day = member["created_at"][:10]
+                att_map = {}
+                for d in session_dates:
+                    entry = history.get(d)
+                    is_past = d < today or (d == today and past_cutoff)
+                    if entry:
+                        att_map[d] = entry["status"]
+                    elif is_past and d >= joined_day:
+                        att_map[d] = "absent"
+                member["attendance"] = att_map
+                member["reasons"] = {d: history[d]["reason"] for d in session_dates if d in history and history[d]["reason"]}
         if not member_id and not path.endswith("/export"):
             ds_results = [m for m in results if m.get("role") == "doan_sinh"]
             ht_results = [m for m in results if m.get("role") == "huynh_truong"]
-            self.send_json(200, {"members": ds_results, "huynhTruong": ht_results, "today": today, "sessionDates": session_dates})
+            self.send_json(200, {"members": ds_results, "huynhTruong": ht_results, "today": today,
+                                 "sessionDates": session_dates, "month": month_label})
             return
         if path.endswith("/export"):
             from urllib.parse import parse_qs, urlparse
@@ -285,7 +659,8 @@ class MemberFeatures:
             data = attendance_workbook(headers, export_rows)
             self.send_response(200)
             self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-            self.send_header("Content-Disposition", 'attachment; filename="diem-danh.xlsx"')
+            suffix = f"-{'huynh-truong' if export_role == 'huynh_truong' else 'doan-sinh'}-{month_label}" if month_label else ""
+            self.send_header("Content-Disposition", f'attachment; filename="diem-danh{suffix}.xlsx"')
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -430,6 +805,8 @@ class MemberFeatures:
         reason = str(data.get("reason", "")).strip() if status == "excused" else ""
         own_attendance = target == user["id"]
         staff_override = user["role"] in STAFF and not own_attendance
+        if staff_override and status == "excused" and not reason:
+            reason = "Vắng có phép (Huynh trưởng ghi nhận)"
         if status == "excused" and date < today and not staff_override:
             self.send_json(400, {"error": "Chỉ có thể xin nghỉ cho hôm nay hoặc một buổi sắp tới."})
             return
@@ -442,7 +819,7 @@ class MemberFeatures:
         if (type(target) is not int or not 0 < target <= 2**63 - 1
                 or not isinstance(status, str) or status not in STATUS_LABELS
                 or (status == "excused" and not 1 <= len(reason) <= 1000)
-                or (status == "present" and date != today)
+                or (status == "present" and (date > today if staff_override else date != today))
                 or (status == "absent" and (not staff_override or date > today))):
             self.send_json(400, {"error": "Vui lòng chọn ngày sinh hoạt hợp lệ và nhập lý do nếu xin nghỉ."})
             return
