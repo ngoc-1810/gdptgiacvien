@@ -60,11 +60,8 @@
               <a class="account-menu-item" href="?trang=them-thong-bao-su-kien" id="staff-tools-link" hidden>Quản lý</a>
               <a class="account-menu-item" href="?trang=thong-bao-sinh-hoat" id="member-tools-link" hidden>Điểm danh sinh hoạt</a>
               <a class="account-menu-item" href="?trang=on-tap" id="study-review-link">Ôn tập</a>
-              <button class="account-menu-item" type="button" id="contact-open-link" hidden>Liên hệ</button>
               <button class="account-menu-item" type="button" id="my-messages-link" hidden>Tin nhắn <span id="my-messages-unread" class="notice-count" hidden></span></button>
               <a class="account-menu-item" href="?trang=lien-he" id="contact-nav-link" hidden>Tin nhắn <span id="contact-unread" class="notice-count" hidden></span></a>
-              <a class="account-menu-item" href="?trang=lien-he&box=doan_sinh" id="admin-ds-msg-link" hidden>Tin nhắn (Đoàn sinh) <span id="admin-ds-unread" class="notice-count" hidden></span></a>
-              <a class="account-menu-item" href="?trang=lien-he&box=huynh_truong" id="admin-ht-msg-link" hidden>Tin nhắn (Huynh trưởng) <span id="admin-ht-unread" class="notice-count" hidden></span></a>
               <a class="account-menu-item" href="?trang=theo-doi-doan-sinh" id="tracking-nav-link" hidden>Theo dõi đoàn sinh</a>
               <a class="account-menu-item" href="?trang=cai-dat" id="settings-nav-link">Cài đặt</a>
               <a class="account-menu-item" href="?trang=quan-ly-doan-sinh" id="member-management-link" hidden>Danh sách đoàn sinh &amp; Quản trị</a>
@@ -548,7 +545,6 @@
       <div class="container">
         <div class="card resource-card">
           <h1 id="review-title">Ôn tập Đoàn sinh</h1>
-          <p>Trả lời nhanh các câu hỏi Phật pháp và kỹ năng GĐPT theo từng ngành.</p>
           <div id="review-branch-tabs" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;">
             <button type="button" class="btn btn-primary btn-sm" data-review-branch="all">Tất cả</button>
             <button type="button" class="btn btn-secondary btn-sm" data-review-branch="Ngành Đồng (Oanh Vũ)">Ngành Oanh (Đồng)</button>
@@ -557,56 +553,135 @@
             <button type="button" class="btn btn-secondary btn-sm" data-review-branch="Chung">Kiến thức chung</button>
           </div>
           <div style="margin-bottom:12px;">
-            <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;">
-              Chọn bộ đề:
-              <select id="review-set-select">
-                <option value="all">Tất cả bộ đề</option>
-              </select>
+            <label class="review-search">
+              <span class="sr-only">Tìm kiếm đề</span>
+              <input id="review-set-select" type="search" placeholder="🔍 Tìm kiếm đề…" autocomplete="off">
             </label>
           </div>
-          <details id="review-create-panel" class="member-panel" hidden style="margin-bottom:16px;padding:12px;border:1px solid var(--border,#d8e2d5);border-radius:8px;">
-            <summary style="cursor:pointer;font-weight:600;">+ Tạo câu hỏi ôn tập mới</summary>
-            <form id="review-create-form" style="display:grid;gap:10px;margin-top:12px;">
-              <label>Mục ngành
-                <select name="branch" required>
-                  <option value="Ngành Đồng (Oanh Vũ)">Ngành Oanh (Đồng)</option>
-                  <option value="Ngành Thiếu">Ngành Thiếu</option>
-                  <option value="Ngành Thanh">Ngành Thanh</option>
-                  <option value="Chung">Kiến thức chung</option>
-                </select>
-              </label>
-              <label>Bộ đề<input name="setName" type="text" value="Đề 1" placeholder="Ví dụ: Đề 1, Bậc Mở Mắt..."></label>
-              <label>Câu hỏi<input name="question" type="text" required placeholder="Nhập nội dung câu hỏi..."></label>
-              <label>Đáp án A<input name="opt0" type="text" required placeholder="Đáp án A"></label>
-              <label>Đáp án B<input name="opt1" type="text" required placeholder="Đáp án B"></label>
-              <label>Đáp án C<input name="opt2" type="text" placeholder="Đáp án C (tùy chọn)"></label>
-              <label>Đáp án D<input name="opt3" type="text" placeholder="Đáp án D (tùy chọn)"></label>
-              <label>Đáp án đúng
-                <select name="answerIndex" required>
-                  <option value="0">Đáp án A</option>
-                  <option value="1">Đáp án B</option>
-                  <option value="2">Đáp án C</option>
-                  <option value="3">Đáp án D</option>
-                </select>
-              </label>
-              <p id="review-create-status" role="status"></p>
-              <button type="submit" class="btn btn-primary btn-sm">Thêm câu hỏi ôn tập</button>
-            </form>
-          </details>
+          <a class="btn btn-primary review-create-link" id="review-create-link" href="?trang=tao-cau-hoi" hidden>＋ Tạo câu hỏi</a>
           <div id="review-sets-list" style="display:grid;gap:12px;margin-top:12px;"></div>
         </div>
       </div>
-      <div id="review-fullscreen" hidden style="position:fixed;inset:0;z-index:2000;background:#f1f8e9;overflow-y:auto;padding:24px;">
-        <div style="max-width:760px;margin:0 auto;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
-            <button type="button" class="btn btn-secondary btn-sm" id="review-exit">← Thoát làm bài</button>
-            <h2 id="review-fullscreen-title" style="margin:0;">Làm bài ôn tập</h2>
+      <div id="review-fullscreen" class="quiz-screen" hidden>
+        <div class="quiz-wrap">
+          <div class="quiz-topbar">
+            <button type="button" class="btn btn-secondary btn-sm" id="review-exit">← Thoát</button>
+            <h2 id="review-fullscreen-title">Làm bài ôn tập</h2>
+            <span class="quiz-timer" id="review-timer" aria-label="Thời gian làm bài">⏱ 00:00</span>
           </div>
-          <p id="review-score" role="status" style="font-weight:600;margin:12px 0;"></p>
-          <div id="review-quiz" style="display:grid;gap:16px;"></div>
-          <div style="margin-top:16px;">
-            <button type="button" class="btn btn-secondary" id="review-reset">Làm lại</button>
+          <div class="quiz-progress" aria-hidden="true"><span id="review-progress-bar"></span></div>
+          <p id="review-score" class="quiz-score" role="status"></p>
+          <div id="review-quiz" class="quiz-list"></div>
+          <div class="quiz-footer" id="review-footer">
+            <button type="button" class="btn btn-primary" id="review-submit">Nộp bài</button>
           </div>
+          <div id="review-result" class="quiz-result" hidden></div>
+        </div>
+        <div class="quiz-warning" id="review-warning" hidden role="alertdialog" aria-labelledby="review-warning-title">
+          <div class="quiz-warning-box">
+            <p class="quiz-warning-icon" aria-hidden="true">⚠️</p>
+            <h3 id="review-warning-title">Bạn vừa rời khỏi màn hình làm bài.<br>Vui lòng trung thực khi làm bài.</h3>
+            <button type="button" class="btn btn-primary" id="review-warning-ok">Tôi hiểu, làm tiếp</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="review-create-page" hidden aria-labelledby="review-create-title">
+      <div class="container">
+        <div class="card resource-card qc-card">
+          <a class="qc-back" href="?trang=on-tap">← Về trang Ôn tập</a>
+          <h1 id="review-create-title">Tạo câu hỏi</h1>
+          <div class="qc-common">
+            <label>Mục ngành
+              <select id="qc-branch">
+                <option value="Ngành Đồng (Oanh Vũ)">Ngành Oanh (Đồng)</option>
+                <option value="Ngành Thiếu">Ngành Thiếu</option>
+                <option value="Ngành Thanh">Ngành Thanh</option>
+                <option value="Chung">Kiến thức chung</option>
+              </select>
+            </label>
+            <label>Bộ đề<input id="qc-set" type="text" value="Đề 1" maxlength="80" list="qc-set-list" placeholder="Ví dụ: Đề 1, Bậc Mở Mắt…"></label>
+            <datalist id="qc-set-list"></datalist>
+            <label>Thời gian làm bài
+              <select id="qc-time">
+                <option value="0">Không giới hạn</option>
+                <option value="5">5 phút</option>
+                <option value="10">10 phút</option>
+                <option value="15">15 phút</option>
+                <option value="20">20 phút</option>
+                <option value="30">30 phút</option>
+                <option value="45">45 phút</option>
+                <option value="60">60 phút</option>
+                <option value="90">90 phút</option>
+              </select>
+            </label>
+          </div>
+          <p class="muted-note qc-set-note" id="qc-set-note"></p>
+
+          <h2 class="qc-heading">Thêm từng câu</h2>
+          <div class="segmented-control qc-types" role="tablist" aria-label="Loại câu hỏi">
+            <button type="button" role="tab" class="seg-btn is-active" data-qtype="mcq">Trắc nghiệm</button>
+            <button type="button" role="tab" class="seg-btn" data-qtype="essay">Tự luận</button>
+            <button type="button" role="tab" class="seg-btn" data-qtype="fill">Điền khuyết</button>
+          </div>
+          <form id="qc-form" class="qc-form" novalidate>
+            <label><span id="qc-question-label">Câu hỏi</span>
+              <textarea name="question" rows="2" maxlength="1000" required placeholder="Nhập câu hỏi…"></textarea>
+            </label>
+            <p class="muted-note qc-fill-hint" hidden>Gõ 3 dấu gạch dưới <strong>___</strong> vào chỗ cần điền. Ví dụ: Châm ngôn Ngành Oanh là Hòa ___ Vui</p>
+            <div class="qc-options" id="qc-options">
+              <label><span class="quiz-letter">A</span><input name="opt0" type="text" maxlength="300" placeholder="Đáp án A"></label>
+              <label><span class="quiz-letter">B</span><input name="opt1" type="text" maxlength="300" placeholder="Đáp án B"></label>
+              <label><span class="quiz-letter">C</span><input name="opt2" type="text" maxlength="300" placeholder="Đáp án C (nếu có)"></label>
+              <label><span class="quiz-letter">D</span><input name="opt3" type="text" maxlength="300" placeholder="Đáp án D (nếu có)"></label>
+            </div>
+            <div class="qc-blank" id="qc-blank" hidden aria-hidden="true">____________</div>
+            <label id="qc-answer-mcq">Câu trả lời đúng
+              <select name="answerIndex">
+                <option value="0">A</option>
+                <option value="1">B</option>
+                <option value="2">C</option>
+                <option value="3">D</option>
+              </select>
+            </label>
+            <label id="qc-answer-text" hidden>Câu trả lời đúng
+              <textarea name="answerText" rows="2" maxlength="2000" placeholder="Nhập câu trả lời đúng…"></textarea>
+            </label>
+            <button type="submit" class="btn btn-primary">Thêm câu hỏi</button>
+            <p id="qc-status" class="qc-status" role="status"></p>
+          </form>
+
+          <details class="review-import qc-import">
+            <summary>Nhập đề từ file Word</summary>
+            <div class="review-import-body">
+              <p class="review-import-guide">Soạn file Word (.docx) theo mẫu dưới. Câu sẽ được thêm vào ngành, bộ đề và thời gian đã chọn ở trên.</p>
+              <pre class="review-import-sample">(trắc nghiệm)
+Câu hỏi 1: Tam Bảo gồm những ngôi nào?
+A. Phật - Pháp - Tăng
+B. Giới - Định - Tuệ
+C. Thân - Khẩu - Ý
+Câu trả lời đúng A
+
+(tự luận)
+Câu hỏi 2: Ba ngôi báu là gì?
+____________
+Câu trả lời đúng Phật, Pháp, Tăng
+
+(điền khuyết)
+Câu hỏi 3: Châm ngôn Ngành Oanh là Hòa ___ Vui
+____________
+Câu trả lời đúng Tin</pre>
+              <form id="review-import-form" class="review-import-form">
+                <label class="review-import-file">File Word (.docx)<input name="file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label>
+                <button type="submit" class="btn btn-secondary btn-sm">Đọc thử file</button>
+              </form>
+              <p id="review-import-status" role="status"></p>
+              <ul id="review-import-errors" class="review-import-errors" hidden></ul>
+              <ol id="review-import-preview" class="review-import-preview" hidden></ol>
+              <button type="button" class="btn btn-primary btn-sm" id="review-import-save" hidden>Lưu vào bộ đề</button>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -632,6 +707,7 @@
           <h2 id="role-dash-heading" tabindex="-1">Danh Sách Đoàn Sinh &amp; Quản Trị</h2>
           <p class="section-subtitle" id="role-dash-subtitle"></p>
           <p id="member-management-status" role="status"></p>
+          <button type="button" class="btn btn-primary btn-sm" id="admin-create-user-btn">+ Tạo tài khoản</button>
         </header>
 
         <div class="card role-table-card">
@@ -679,6 +755,7 @@
             <label>Mật khẩu cũ<input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128"></label>
             <label>Mật khẩu mới<input name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="128"></label>
             <button class="btn btn-primary">Lưu mật khẩu</button>
+            <a class="forgot-password-link" href="/?trang=xac-thuc-gmail&amp;che-do=quen-mat-khau">Quên mật khẩu?</a>
           </form>
         </details>
       </div>
@@ -728,19 +805,61 @@
       </div>
     </section>
 
-    <section class="section" id="contact-page" hidden aria-labelledby="contact-page-title">
+    <section class="section" id="email-auth-page" hidden aria-labelledby="email-auth-title">
       <div class="container">
-        <h2 id="contact-page-title" tabindex="-1">Liên hệ</h2>
-        <div id="contact-letters-panel" class="card member-panel">
-          <h3>Tin nhắn từ Đoàn sinh</h3>
-          <div id="contact-letters-list"></div>
+        <div class="card email-auth-card">
+          <h2 id="email-auth-title" tabindex="-1">Xác thực bằng Gmail</h2>
+          <div class="segmented-control email-auth-switch" role="tablist" aria-label="Chọn việc cần làm">
+            <button type="button" role="tab" class="seg-btn" data-email-mode="dang-nhap">Đăng nhập bằng mã</button>
+            <button type="button" role="tab" class="seg-btn" data-email-mode="quen-mat-khau">Quên mật khẩu</button>
+          </div>
+          <p class="email-auth-intro" id="email-auth-intro"></p>
+          <div class="email-auth-unavailable" id="email-auth-unavailable" hidden>
+            <p><strong>Chức năng này hiện chưa hỗ trợ.</strong></p>
+            <p>Vui lòng liên hệ SĐT: <a href="tel:0868883376">0868883376</a> để được hỗ trợ đổi mật khẩu.</p>
+          </div>
+          <form id="email-code-form" novalidate>
+            <div class="form-field">
+              <label for="email-auth-email">Gmail đã đăng ký <span aria-hidden="true">*</span></label>
+              <input type="email" id="email-auth-email" required autocomplete="email" inputmode="email" placeholder="example@gmail.com">
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="email-code-send">Gửi mã xác thực</button>
+          </form>
+          <form id="email-verify-form" novalidate hidden>
+            <div class="form-field">
+              <label for="email-auth-code">Mã xác thực (6 số) <span aria-hidden="true">*</span></label>
+              <input type="text" id="email-auth-code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="••••••">
+            </div>
+            <div class="form-field" id="email-auth-password-field">
+              <label for="email-auth-password">Mật khẩu mới <span aria-hidden="true">*</span></label>
+              <input type="password" id="email-auth-password" autocomplete="new-password" minlength="6" maxlength="128" placeholder="Tối thiểu 6 ký tự">
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="email-verify-submit">Xác nhận</button>
+            <div class="email-auth-links">
+              <button type="button" class="chat-link-btn" id="email-auth-resend">Gửi lại mã</button>
+              <button type="button" class="chat-link-btn" id="email-auth-change">Đổi Gmail khác</button>
+            </div>
+          </form>
+          <p class="email-auth-status" id="email-auth-status" role="status"></p>
         </div>
+      </div>
+    </section>
+
+    <section class="section chat-page" id="contact-page" hidden aria-label="Tin nhắn">
+      <div class="container">
+        <div id="contact-letters-list" class="chat-mount"></div>
       </div>
     </section>
 
     <section class="section" id="overview-page" hidden aria-labelledby="overview-page-title">
       <div class="container">
         <h2 id="overview-page-title" tabindex="-1">Tổng quan</h2>
+        <div class="overview-tabs" role="tablist" aria-label="Chọn mục">
+          <button type="button" role="tab" class="overview-tab" data-panel="overview-panel-main" aria-selected="true">Tổng quan</button>
+          <button type="button" role="tab" class="overview-tab" data-panel="overview-panel-report" aria-selected="false">Báo cáo</button>
+        </div>
+        <p class="muted-note" id="overview-status" role="status"></p>
+        <div id="overview-panel-main" class="overview-panel">
         <section class="overview-search card" aria-label="Hỏi nhanh">
           <form id="overview-search-form" class="overview-search-form" role="search">
             <svg class="overview-search-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -755,7 +874,6 @@
           </div>
           <div class="overview-answer" id="overview-answer" aria-live="polite" hidden></div>
         </section>
-        <p class="muted-note" id="overview-status" role="status"></p>
         <div class="overview-grid" id="overview-grid" hidden>
           <div class="overview-hero">
             <p class="overview-hero-label">Đoàn sinh đang sinh hoạt</p>
@@ -769,6 +887,28 @@
             <ul class="overview-branch-list" id="overview-branches"></ul>
           </div>
         </div>
+        <div class="card overview-members" id="overview-members" hidden>
+          <h3>Tất cả đoàn sinh</h3>
+          <div id="overview-members-list"></div>
+        </div>
+        </div>
+        <div id="overview-panel-report" class="overview-panel" hidden>
+          <div class="report-grid">
+            <div class="card report-card">
+              <h3>Sĩ số hiện tại</h3>
+              <table class="report-table"><thead><tr><th>Ngành</th><th>Nam</th><th>Nữ</th><th>Tổng</th></tr></thead><tbody id="report-roster"></tbody></table>
+              <p class="report-foot" id="report-roster-foot"></p>
+            </div>
+            <div class="card report-card">
+              <h3 id="report-compare-title">So với cùng kỳ năm trước</h3>
+              <table class="report-table"><thead><tr><th></th><th id="report-y1"></th><th id="report-y2"></th><th></th></tr></thead><tbody id="report-compare"></tbody></table>
+            </div>
+            <div class="card report-card">
+              <h3>Tỉ lệ tham gia</h3>
+              <table class="report-table"><tbody id="report-rates"></tbody></table>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -776,14 +916,8 @@
       <div class="container">
         <h2 id="tracking-page-title" tabindex="-1">Theo dõi đoàn sinh</h2>
         <div id="tracking-panel" class="card member-panel">
-          <form id="tracking-month-form" class="tracking-month-form">
-            <label>Chọn ngày tháng năm
-              <input type="date" id="tracking-month-date" required>
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm">Đồng ý</button>
-            <span class="muted-note" id="tracking-month-label"></span>
-          </form>
-          <p id="tracking-summary" role="status"></p>
+          <p class="muted-note" id="tracking-month-label" hidden></p>
+          <p id="tracking-summary" role="status" hidden></p>
           <div id="tracking-ds-section">
             <h3 style="margin-top: 1rem;">Đoàn sinh</h3>
             <a class="btn btn-secondary" id="tracking-export-ds" href="/api/tracking/export">Xuất Excel đoàn sinh (tháng này)</a>
@@ -793,6 +927,30 @@
             <h3 style="margin-top: 1.5rem;">Huynh trưởng</h3>
             <a class="btn btn-secondary" id="tracking-export-ht" href="/api/tracking/export?role=huynh_truong">Xuất Excel huynh trưởng (tháng này)</a>
             <div id="tracking-ht-list"></div>
+          </div>
+          <div id="tracking-search-section" class="tracking-search">
+            <h3>Tìm lại bảng điểm danh</h3>
+            <form id="tracking-month-form" class="tracking-range-form">
+              <label>Từ ngày<input type="date" id="tracking-from-date" required></label>
+              <label>Đến ngày<input type="date" id="tracking-to-date" required></label>
+              <label>Ngành
+                <select id="tracking-nganh">
+                  <option value="">Tất cả</option>
+                  <option value="oanh-nam">Oanh Vũ Nam</option>
+                  <option value="oanh-nu">Oanh Vũ Nữ</option>
+                  <option value="thieu-nam">Thiếu Nam</option>
+                  <option value="thieu-nu">Thiếu Nữ</option>
+                  <option value="thanh-nam">Thanh Nam</option>
+                  <option value="thanh-nu">Thanh Nữ</option>
+                  <option value="ht-nam">Huynh trưởng Nam</option>
+                  <option value="ht-nu">Huynh trưởng Nữ</option>
+                </select>
+              </label>
+              <button type="submit" class="btn btn-primary">Đồng ý</button>
+            </form>
+            <p class="muted-note" id="tracking-range-status" role="status"></p>
+            <a class="btn btn-secondary" id="tracking-range-export" href="#" hidden>Xuất file Excel</a>
+            <div id="tracking-range-list"></div>
           </div>
           <div id="tracking-profile" hidden></div>
         </div>
@@ -838,6 +996,11 @@
               <label for="admin-cal-notes">Ghi chú</label>
               <textarea id="admin-cal-notes" rows="3" maxlength="2000"></textarea>
             </div>
+            <fieldset class="form-field calendar-form-wide admin-cal-attendance">
+              <legend>Buổi này có điểm danh không? <span aria-hidden="true">*</span></legend>
+              <label><input type="radio" name="hasAttendance" value="1" required> Có điểm danh</label>
+              <label><input type="radio" name="hasAttendance" value="0"> Không điểm danh</label>
+            </fieldset>
             <button type="submit" class="btn btn-primary btn-sm">Thêm vào lịch</button>
           </form>
           <p class="muted-note" id="admin-cal-msg" role="status"></p>
@@ -845,11 +1008,27 @@
         </details>
         <details class="card member-panel" id="manage-notices-panel">
           <summary>Xóa thông báo</summary>
+          <label class="manage-filter">
+            <span class="sr-only">Tìm thông báo theo ngày</span>
+            <input type="search" id="manage-notices-filter" inputmode="numeric" autocomplete="off" placeholder="🔍 Tìm theo ngày: 07/12/2026, 12/2026 hoặc 2026">
+          </label>
+          <label class="manage-filter">
+            <span class="sr-only">Tìm thông báo theo ngày</span>
+            <input type="search" id="manage-notices-filter" inputmode="numeric" autocomplete="off" placeholder="🔍 Tìm theo ngày: 07/12/2026, 12/2026 hoặc 2026">
+          </label>
           <p class="muted-note" id="manage-notices-status" role="status"></p>
           <div id="manage-notices-list" class="manage-list"></div>
         </details>
         <details class="card member-panel" id="manage-events-panel">
           <summary>Xóa sự kiện trong lịch</summary>
+          <label class="manage-filter">
+            <span class="sr-only">Tìm sự kiện theo ngày</span>
+            <input type="search" id="manage-events-filter" inputmode="numeric" autocomplete="off" placeholder="🔍 Tìm theo ngày: 07/12/2026, 12/2026 hoặc 2026">
+          </label>
+          <label class="manage-filter">
+            <span class="sr-only">Tìm sự kiện theo ngày</span>
+            <input type="search" id="manage-events-filter" inputmode="numeric" autocomplete="off" placeholder="🔍 Tìm theo ngày: 07/12/2026, 12/2026 hoặc 2026">
+          </label>
           <p class="muted-note" id="manage-events-status" role="status"></p>
           <div id="manage-events-list" class="manage-list"></div>
         </details>
@@ -861,7 +1040,7 @@
         <h2 id="settings-page-title" tabindex="-1">Cài đặt</h2>
         <div class="card member-panel">
           <h3>Quyền riêng tư</h3>
-          <p class="muted-note">Chọn <strong>Công khai</strong> để thành viên khác xem được thông tin đó; chọn <strong>Riêng tư</strong> để ẩn. Họ tên luôn hiển thị. Admin luôn xem được tất cả thông tin.</p>
+          <p class="muted-note">Chọn <strong>Công khai</strong> để thành viên khác xem được thông tin đó; chọn <strong>Riêng tư</strong> để ẩn. Họ tên luôn hiển thị.</p>
           <form id="privacy-form">
             <div id="privacy-fields" class="privacy-fields"></div>
             <button type="submit" class="btn btn-primary btn-sm">Lưu cài đặt</button>
@@ -896,44 +1075,8 @@
 
   <!-- Nút lên đầu trang -->
 
-  <dialog id="my-messages-dialog" class="modal-dialog" aria-labelledby="my-messages-title" style="width:100vw;height:100vh;max-width:100vw;max-height:100vh;margin:0;padding:0;border:none;border-radius:0;">
-    <div class="dialog-surface" style="width:100%;height:100%;max-width:none;max-height:none;border-radius:0;display:flex;flex-direction:column;box-sizing:border-box;overflow-y:auto;">
-      <div class="dialog-header">
-        <h2 id="my-messages-title">Tin nhắn</h2>
-        <button type="button" class="dialog-close" data-close-dialog aria-label="Đóng hộp thoại">✕</button>
-      </div>
-      <div id="my-messages-list"></div>
-      <div class="dialog-actions" style="display:flex;justify-content:flex-end;margin-top:12px;">
-        <button type="button" class="btn btn-secondary" data-close-dialog>Đóng</button>
-      </div>
-    </div>
-  </dialog>
-
-  <dialog id="contact-dialog" class="modal-dialog" aria-labelledby="contact-dialog-title">
-    <div class="dialog-surface">
-      <div class="dialog-header">
-        <h2 id="contact-dialog-title">Liên hệ Ban Huynh Trưởng</h2>
-        <button type="button" class="dialog-close" data-close-dialog aria-label="Đóng hộp thoại">✕</button>
-      </div>
-      <form id="send-letter-form">
-        <div class="form-field">
-          <label for="send-letter-subject">Tiêu đề</label>
-          <input id="send-letter-subject" name="title" required minlength="2" maxlength="150" placeholder="Nhập tiêu đề...">
-        </div>
-        <div class="form-field">
-          <label for="send-letter-body">Nội dung</label>
-          <textarea id="send-letter-body" name="body" rows="4" required minlength="2" maxlength="2000" placeholder="Nhập nội dung gửi Ban Huynh Trưởng..."></textarea>
-        </div>
-        <div class="form-field">
-          <div id="send-letter-image-slot"></div>
-        </div>
-        <p id="send-letter-status" role="status"></p>
-        <div class="dialog-actions" style="display:flex;justify-content:flex-end;gap:8px;">
-          <button type="button" class="btn btn-secondary btn-sm" data-close-dialog>Đóng</button>
-          <button type="submit" class="btn btn-primary btn-sm">Gửi thư</button>
-        </div>
-      </form>
-    </div>
+  <dialog id="my-messages-dialog" class="modal-dialog chat-dialog" aria-label="Tin nhắn">
+    <div id="my-messages-list" class="chat-mount"></div>
   </dialog>
 
   <dialog id="pending-ht-dialog" class="modal-dialog" aria-labelledby="pending-ht-title">
@@ -944,6 +1087,7 @@
       </div>
       <p>Bạn chưa có quyền truy cập chức năng phân hệ Huynh trưởng. Tài khoản của bạn hiện đang sử dụng quyền Đoàn sinh (Ngành Thanh / Ngành Thiếu) và đang chờ Admin phê duyệt.</p>
       <p id="pending-ht-status" role="status"></p>
+      <p id="pending-ht-fast" class="pending-ht-fast" hidden>Nếu muốn được duyệt nhanh hơn, vui lòng liên hệ SĐT: <a href="tel:0868883376">0868883376</a>.</p>
       <div class="dialog-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
         <button type="button" id="pending-ht-request-btn" class="btn btn-primary">Xin cấp quyền truy cập</button>
         <button type="button" class="btn btn-secondary" data-close-dialog>Đóng</button>
@@ -960,7 +1104,7 @@
       <form id="member-edit-form">
         <div class="form-field">
           <label for="member-edit-name">Họ và tên</label>
-          <input id="member-edit-name" name="fullName" required minlength="2" maxlength="150">
+          <input id="member-edit-name" name="fullName" required maxlength="150">
         </div>
         <div class="form-field">
           <label for="member-edit-dharma">Pháp danh</label>
@@ -973,7 +1117,7 @@
           </div>
           <div class="form-field" id="member-edit-age-field">
             <label for="member-edit-age">Tuổi</label>
-            <input type="number" id="member-edit-age" name="age" min="5" max="99" required>
+            <input type="number" id="member-edit-age" name="age" min="0" max="150" required>
           </div>
         </div>
         <div class="form-field">
@@ -1002,16 +1146,68 @@
         </div>
         <div id="member-edit-password-field" hidden>
           <div class="form-field">
-            <label for="member-edit-current-password">Mật khẩu hiện tại</label>
-            <input type="text" id="member-edit-current-password" readonly>
-          </div>
-          <div class="form-field">
-            <label for="member-edit-new-password">Đổi mật khẩu mới (để trống nếu giữ nguyên)</label>
+            <label for="member-edit-new-password">Đặt lại mật khẩu (để trống nếu giữ nguyên)</label>
             <input type="text" id="member-edit-new-password" name="newPassword" minlength="1" maxlength="128" placeholder="Nhập mật khẩu mới (tùy thích)">
           </div>
         </div>
         <p id="member-edit-status" role="status"></p>
         <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="admin-create-user-dialog" class="modal-dialog" aria-labelledby="admin-create-user-title">
+    <div class="dialog-surface">
+      <div class="dialog-header">
+        <h2 id="admin-create-user-title">Tạo tài khoản</h2>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="Đóng hộp thoại">✕</button>
+      </div>
+      <form id="admin-create-user-form">
+        <p class="muted-note">Chỉ cần nhập tên, các mục khác có thể để trống.</p>
+        <div class="form-field">
+          <label for="acu-name">Họ và tên</label>
+          <input id="acu-name" name="fullName" required maxlength="150">
+        </div>
+        <div class="form-field">
+          <label for="acu-dharma">Pháp danh</label>
+          <input id="acu-dharma" name="phapDanh" maxlength="150">
+        </div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="acu-birth">Ngày sinh</label>
+            <input type="date" id="acu-birth" name="birthDate">
+          </div>
+          <div class="form-field">
+            <label for="acu-gender">Giới tính</label>
+            <select id="acu-gender" name="gender">
+              <option value="">-- Chọn --</option>
+              <option value="nam">Nam</option>
+              <option value="nu">Nữ</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="acu-phone">Số điện thoại</label>
+          <input type="tel" id="acu-phone" name="phone" maxlength="30">
+        </div>
+        <div class="form-field">
+          <label for="acu-email">Gmail / Email</label>
+          <input type="text" id="acu-email" name="email" maxlength="150">
+        </div>
+        <div class="form-field">
+          <label for="acu-role">Vai trò</label>
+          <select id="acu-role" name="role">
+            <option value="doan_sinh">Đoàn sinh</option>
+            <option value="huynh_truong">Huynh trưởng</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="acu-password">Mật khẩu</label>
+          <input type="text" id="acu-password" name="password" maxlength="128" autocomplete="off">
+        </div>
+        <p id="acu-status" role="status"></p>
+        <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
       </form>
     </div>
   </dialog>
@@ -1046,7 +1242,8 @@
         </div>
         <button type="submit" class="btn btn-primary btn-block">Đăng nhập</button>
         <div class="member-actions">
-          <a href="/api/auth/google/start?mode=recover">Quên mật khẩu</a>
+          <a href="/?trang=xac-thuc-gmail&amp;che-do=quen-mat-khau">Quên mật khẩu?</a>
+          <a href="/?trang=xac-thuc-gmail&amp;che-do=dang-nhap">Đăng nhập bằng mã Gmail</a>
         </div>
       </form>
 

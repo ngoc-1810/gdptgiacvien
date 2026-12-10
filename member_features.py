@@ -35,6 +35,120 @@ def format_vn_date(iso_date):
     return f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else iso_date
 
 
+# Người đăng ký Huynh trưởng (kể cả đang chờ duyệt) luôn hiển thị là Huynh trưởng;
+# quyền truy cập vẫn theo cột role thật.
+DISPLAY_ROLE_SQL = "CASE WHEN role = 'doan_sinh' AND requested_role = 'huynh_truong' THEN 'huynh_truong' ELSE role END AS role"
+
+
+REVIEW_BRANCHES = ("Ngành Đồng (Oanh Vũ)", "Ngành Thiếu", "Ngành Thanh", "Chung")
+MAX_REVIEW_DOCX_BYTES = 5 * 1024 * 1024
+W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+REVIEW_TYPES = ("mcq", "essay", "fill")
+
+
+def normalize_answer(text):
+    """So đáp án tự luận / điền khuyết: không phân biệt hoa thường, có dấu hay không dấu, khoảng trắng thừa."""
+    text = unicodedata.normalize("NFD", str(text or "")).replace("đ", "d").replace("Đ", "D")
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    text = re.sub(r"\s+", " ", text.lower()).strip()
+    return re.sub(r"[.!?,;:。]+$", "", text).strip()
+
+
+def docx_paragraphs(data):
+    """Đọc file Word (.docx): trả về danh sách (chữ, có_đánh_số_tự_động) cho từng đoạn."""
+    from xml.etree import ElementTree
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            info = archive.getinfo("word/document.xml")
+            if info.file_size > 20 * 1024 * 1024:
+                raise ValueError("File Word quá lớn.")
+            root = ElementTree.fromstring(archive.read(info))
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
+        raise ValueError("Không đọc được file. Vui lòng chọn file Word dạng .docx.")
+    paragraphs = []
+    for para in root.iter(f"{W_NS}p"):
+        parts = []
+        for node in para.iter():
+            if node.tag == f"{W_NS}t" and node.text:
+                parts.append(node.text)
+            elif node.tag in (f"{W_NS}tab", f"{W_NS}br"):
+                parts.append(" ")
+        is_list = para.find(f"{W_NS}pPr/{W_NS}numPr") is not None
+        paragraphs.append((re.sub(r"\s+", " ", "".join(parts)).strip(), is_list))
+    return paragraphs
+
+
+def parse_review_docx(data):
+    """Tách câu hỏi trắc nghiệm từ file Word.
+    Mẫu: "Câu 1: ...", các dòng "A. ...", "B. ..."; đáp án đúng đánh dấu * trước chữ cái,
+    ghi "(đúng)" cuối đáp án, hoặc thêm dòng "Đáp án: B"."""
+    questions, cur = [], None
+    letters = "ABCDEF"
+
+    def mark(option_text, starred):
+        text = option_text.strip()
+        correct = starred
+        if re.search(r"\((đúng|dung|đ)\)\s*$", text, re.I):
+            text = re.sub(r"\s*\((đúng|dung|đ)\)\s*$", "", text, flags=re.I)
+            correct = True
+        return text, correct
+
+    for text, is_list in docx_paragraphs(data):
+        if not text or re.fullmatch(r"[_\-–—.\s]+", text) \
+                or re.fullmatch(r"\(?\s*(trắc nghiệm|tự luận|điền khuyết)\s*\)?:?", text, re.I):
+            continue
+        answer_line = re.match(r"^(đáp\s*án|dap\s*an|đ/a|câu\s*trả\s*lời|cau\s*tra\s*loi)(\s*đúng|\s*dung)?\s*[:：.\-–]?\s*(.+)$", text, re.I)
+        answer = answer_line and re.fullmatch(r"([A-Fa-f])[.)]?", answer_line.group(3).strip())
+        question = re.match(r"^(câu\s*hỏi|cau\s*hoi|câu|cau)\s*\d+\s*[:.)\-–]?\s*(.*)$", text, re.I)
+        option = re.match(r"^(\*)?\s*([A-Fa-f])\s*[.):/]\s*(.+)$", text)
+        if answer and cur and cur["options"]:
+            cur["answer"] = letters.index(answer.group(1).upper())
+        elif answer_line and cur and not cur["options"]:
+            cur["answerText"] = answer_line.group(3).strip()
+        elif question:
+            cur = {"q": question.group(2).strip(), "options": [], "answer": None}
+            questions.append(cur)
+        elif cur and (option or (is_list and cur["q"])):
+            starred = bool(option and option.group(1)) or text.startswith("*")
+            body = option.group(3) if option else text.lstrip("*").strip()
+            body, correct = mark(body, starred)
+            if correct:
+                cur["answer"] = len(cur["options"])
+            cur["options"].append(body)
+        elif cur is None or len(cur["options"]) >= 2:
+            cur = {"q": text, "options": [], "answer": None}
+            questions.append(cur)
+        elif not cur["options"]:
+            cur["q"] = f"{cur['q']} {text}".strip()
+    valid, errors = [], []
+    for number, item in enumerate(questions, 1):
+        label = f"Câu {number}" + (f" ({item['q'][:40]}…)" if item["q"] else "")
+        if item["q"] and not item["options"] and item.get("answerText"):
+            item["type"] = "fill" if "___" in item["q"] else "essay"
+            item["answer"] = -1
+            if len(item["q"]) > 1000 or len(item["answerText"]) > 2000:
+                errors.append(f"{label}: câu hỏi hoặc câu trả lời quá dài.")
+            else:
+                valid.append(item)
+            continue
+        item["type"], item["answerText"] = "mcq", ""
+        if not item["q"]:
+            errors.append(f"{label}: thiếu nội dung câu hỏi.")
+        elif not item["options"]:
+            errors.append(f"{label}: chưa có đáp án hoặc câu trả lời đúng.")
+        elif not 2 <= len(item["options"]) <= 6:
+            errors.append(f"{label}: cần từ 2 đến 6 đáp án.")
+        elif item["answer"] is None or item["answer"] >= len(item["options"]):
+            errors.append(f"{label}: chưa đánh dấu đáp án đúng.")
+        elif len(item["q"]) > 500 or any(len(o) > 300 for o in item["options"]):
+            errors.append(f"{label}: câu hỏi hoặc đáp án quá dài.")
+        else:
+            valid.append(item)
+    return valid, errors
+
+
 def attendance_workbook(headers, rows):
     namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -165,7 +279,7 @@ class MemberFeatures:
         if path in ("/api/auth/google/start", "/api/auth/google/callback"):
             self.google_auth(path, query)
             return True
-        if path not in ("/api/notices", "/api/reviews", "/api/tracking", "/api/tracking/export", "/api/overview", "/api/overview/search"):
+        if path not in ("/api/notices", "/api/reviews", "/api/reviews/results", "/api/reviews/attempts", "/api/tracking", "/api/tracking/export", "/api/overview", "/api/overview/search"):
             return False
         with self.db() as conn:
             user = self.get_authenticated_user(conn)
@@ -192,20 +306,36 @@ class MemberFeatures:
             elif path == "/api/reviews":
                 self.ensure_reviews_table(conn)
                 rows = conn.execute(
-                    "SELECT id, branch, set_name, question, options_json, answer_index, created_at FROM review_questions ORDER BY id DESC"
+                    "SELECT id, branch, set_name, question, options_json, answer_index, qtype, answer_text, created_at "
+                    "FROM review_questions ORDER BY id ASC"
                 ).fetchall()
                 reviews = []
                 for r in rows:
+                    # Đoàn sinh chỉ nhận đề của ngành mình
+                    if user["role"] not in STAFF and r["branch"] != user["branch"]:
+                        continue
                     reviews.append({
                         "id": r["id"],
                         "branch": r["branch"],
                         "setName": r["set_name"] or "Đề 1",
+                        "type": r["qtype"] or "mcq",
                         "q": r["question"],
                         "options": json.loads(r["options_json"]),
                         "answer": r["answer_index"],
+                        "answerText": r["answer_text"],
                         "created_at": r["created_at"],
                     })
-                self.send_json(200, {"reviews": reviews})
+                limits = {r["set_name"]: r["time_limit"] for r in conn.execute("SELECT * FROM review_sets")}
+                self.send_json(200, {"reviews": reviews, "timeLimits": limits})
+            elif path == "/api/reviews/results":
+                self.ensure_reviews_table(conn)
+                self.send_json(200, self.review_results(conn, user, query))
+            elif path == "/api/reviews/attempts":
+                self.ensure_reviews_table(conn)
+                if user["role"] not in STAFF:
+                    self.send_json(403, {"error": "Chỉ Huynh trưởng và Admin mới được duyệt bài."})
+                else:
+                    self.send_json(200, self.review_attempts(conn, query))
             elif user["role"] not in STAFF:
                 self.send_json(403, {"error": "Chức năng dành cho Huynh trưởng."})
             else:
@@ -286,7 +416,7 @@ class MemberFeatures:
         q = fold(question)
         today = local_today()
         rows = [dict(r) for r in conn.execute(
-            "SELECT id, full_name, phap_danh, birth_date, branch, gender, phone, role, "
+            f"SELECT id, full_name, phap_danh, birth_date, branch, gender, phone, {DISPLAY_ROLE_SQL}, "
             "substr(created_at, 1, 10) AS joined FROM users "
             "WHERE role IN ('doan_sinh', 'huynh_truong') AND is_locked = 0 ORDER BY full_name"
         )]
@@ -493,7 +623,7 @@ class MemberFeatures:
         """Tổng quan: số đoàn sinh theo tháng trong năm, theo ngành/giới tính, và Huynh trưởng."""
         today = local_today()
         rows = [dict(r) for r in conn.execute(
-            "SELECT role, branch, gender, substr(created_at, 1, 10) AS joined "
+            f"SELECT {DISPLAY_ROLE_SQL}, id, full_name, phap_danh, age, birth_date, branch, gender, substr(created_at, 1, 10) AS joined "
             "FROM users WHERE role IN ('doan_sinh', 'huynh_truong') AND is_locked = 0"
         )]
         members = [r for r in rows if r["role"] == "doan_sinh"]
@@ -531,13 +661,106 @@ class MemberFeatures:
             {"key": "thanh", "label": "Ngành Thanh", **split(in_branch("Ngành Thanh"))},
             {"key": "huynh-truong", "label": "Huynh Trưởng", **split([r for r in rows if r["role"] == "huynh_truong"])},
         ]
+        report = self.overview_report(conn, rows, today)
         return {
+            "report": report,
             "year": today.year,
             "currentMonth": today.month,
             "total": total,
             "change": total - count_until(month_ago),
             "months": months,
             "branches": branches,
+            "members": [
+                {"id": r["id"], "name": r["full_name"], "phapDanh": r["phap_danh"] or "", "branch": r["branch"] or "",
+                 "gender": r["gender"] or "", "age": r["age"]}
+                for r in sorted(members, key=lambda r: (
+                    0 if r["branch"].startswith("Ngành Đồng") else 1 if r["branch"].startswith("Ngành Thiếu") else 2,
+                    r["full_name"].split()[-1].lower() if r["full_name"] else "", r["full_name"] or ""))
+            ],
+        }
+
+    def overview_report(self, conn, rows, today):
+        """Báo cáo: sĩ số theo ngành, so với cùng kỳ năm trước, tỉ lệ tham gia.
+        Nghỉ hẳn: đoàn sinh không có mặt buổi nào quá 3 tháng (90 ngày); Tạm nghỉ: 30–90 ngày."""
+        att = [dict(r) for r in conn.execute("SELECT user_id, event_date, status FROM attendance")]
+        ds_ids = {r["id"] for r in rows if r["role"] == "doan_sinh"}
+        att = [a for a in att if a["user_id"] in ds_ids]
+
+        def same_day_last_year(d):
+            try:
+                return d.replace(year=d.year - 1)
+            except ValueError:
+                return d.replace(year=d.year - 1, day=28)
+
+        def status_at(r, day):
+            """'active' | 'tam' | 'han' của đoàn sinh r tại ngày day."""
+            if r["joined"] > day.isoformat():
+                return None
+            seen = [a["event_date"] for a in att if a["user_id"] == r["id"] and a["status"] == "present"
+                    and a["event_date"] <= day.isoformat()]
+            last = max(seen) if seen else r["joined"]
+            gap = (day - dt.date.fromisoformat(last[:10])).days
+            return "han" if gap > 90 else "tam" if gap > 30 else "active"
+
+        def rate(start, end):
+            items = [a for a in att if start.isoformat() <= a["event_date"] <= end.isoformat()]
+            if not items:
+                return None
+            return round(100 * sum(1 for a in items if a["status"] == "present") / len(items))
+
+        ds = [r for r in rows if r["role"] == "doan_sinh"]
+        ht = [r for r in rows if r["role"] == "huynh_truong"]
+
+        def split(items):
+            nam = sum(1 for r in items if r["gender"] == "nam")
+            nu = sum(1 for r in items if r["gender"] == "nu")
+            return {"nam": nam, "nu": nu, "total": len(items)}
+
+        roster = [
+            {"label": "Oanh Vũ", **split([r for r in ds if (r["branch"] or "").startswith("Ngành Đồng")])},
+            {"label": "Thiếu", **split([r for r in ds if (r["branch"] or "").startswith("Ngành Thiếu")])},
+            {"label": "Thanh", **split([r for r in ds if (r["branch"] or "").startswith("Ngành Thanh")])},
+            {"label": "Huynh Trưởng", **split(ht)},
+        ]
+        other = [r for r in ds if not (r["branch"] or "").startswith(("Ngành Đồng", "Ngành Thiếu", "Ngành Thanh"))]
+        if other:
+            roster.insert(3, {"label": "Chưa rõ ngành", **split(other)})
+        states = [status_at(r, today) for r in ds]
+
+        def compare(day):
+            start = dt.date(day.year, 1, 1)
+            st = [status_at(r, day) for r in ds]
+            return {
+                "doanSinh": sum(1 for s in st if s in ("active", "tam")),
+                "huynhTruong": sum(1 for r in ht if r["joined"] <= day.isoformat()),
+                "vaoMoi": sum(1 for r in ds if start.isoformat() <= r["joined"] <= day.isoformat()),
+                "nghi": sum(1 for s in st if s == "han"),
+                "thamGia": rate(start, day),
+            }
+
+        last_year_day = same_day_last_year(today)
+        month_start = today.replace(day=1)
+        prev_month_end = month_start - dt.timedelta(days=1)
+        prev_month_start = prev_month_end.replace(day=1)
+        prev2_end = prev_month_start - dt.timedelta(days=1)
+        q = (today.month - 1) // 3
+        q_start = dt.date(today.year, q * 3 + 1, 1)
+        pq_end = q_start - dt.timedelta(days=1)
+        pq_start = dt.date(pq_end.year, ((pq_end.month - 1) // 3) * 3 + 1, 1)
+        year_start = dt.date(today.year, 1, 1)
+        return {
+            "roster": roster,
+            "total": split(ds + ht),
+            "tamNghi": states.count("tam"),
+            "nghiHan": states.count("han"),
+            "compare": {"lastYear": today.year - 1, "thisYear": today.year,
+                        "before": compare(last_year_day), "now": compare(today)},
+            "rates": [
+                {"label": "Tháng này", "value": rate(month_start, today), "prev": rate(prev_month_start, prev_month_end)},
+                {"label": "Tháng trước", "value": rate(prev_month_start, prev_month_end), "prev": rate(prev2_end.replace(day=1), prev2_end)},
+                {"label": f"Quý {q + 1}", "value": rate(q_start, today), "prev": rate(pq_start, pq_end)},
+                {"label": f"Năm {today.year}", "value": rate(year_start, today), "prev": rate(dt.date(today.year - 1, 1, 1), last_year_day)},
+            ],
         }
 
     def tracking(self, conn, path, query):
@@ -546,7 +769,8 @@ class MemberFeatures:
         today = today_dt.isoformat()
         past_cutoff = dt.datetime.now(VIETNAM).time() > dt.time(16, 30)
         members = conn.execute("""
-            SELECT id, full_name, phap_danh, birth_date, branch, gender, phone, age, role, created_at
+            SELECT id, full_name, phap_danh, birth_date, branch, gender, phone, age, created_at,
+                   CASE WHEN role = 'doan_sinh' AND requested_role = 'huynh_truong' THEN 'huynh_truong' ELSE role END AS role
             FROM users WHERE (? = '' AND role IN ('doan_sinh', 'huynh_truong')) OR (? != '' AND id = ? AND role IN ('doan_sinh', 'huynh_truong'))
             ORDER BY CASE WHEN branch LIKE 'Ngành Đồng%' THEN 0
                           WHEN branch LIKE 'Ngành Thiếu%' THEN 1 ELSE 2 END, full_name, id
@@ -557,19 +781,25 @@ class MemberFeatures:
         recorded = {}
         for row in conn.execute("SELECT * FROM attendance ORDER BY event_date DESC"):
             recorded.setdefault(row["user_id"], {})[row["event_date"]] = dict(row)
+        # Chỉ những buổi "có điểm danh" mới được tính; ngày chỉ có sự kiện "không điểm danh" thì bỏ qua (kể cả Chủ nhật)
         dates = [row[0] for row in conn.execute("""
             SELECT DISTINCT event_date FROM calendar_events
-            WHERE category = 'sinh-hoat' OR (strftime('%w', event_date) = '0' AND category <> 'nghi-le')
+            WHERE has_attendance = 1
+              AND (category = 'sinh-hoat' OR (strftime('%w', event_date) = '0' AND category <> 'nghi-le'))
             ORDER BY event_date DESC
         """)]
-        event_today = today in dates or local_today().weekday() == 6
+        off_dates = {row[0] for row in conn.execute(
+            "SELECT DISTINCT event_date FROM calendar_events WHERE has_attendance = 0")} - set(dates)
+        event_today = today in dates or (local_today().weekday() == 6 and today not in off_dates)
         results = []
         all_dates = set()
         for row in members:
             member = dict(row)
             branch = re.sub(r"\s*\(\d+[^)]*t\+?\)", "", member["branch"])
             gender = member.get("gender", "")
-            if gender in ("nam", "nu"):
+            if member["role"] == "huynh_truong":
+                branch = {"nam": "Huynh trưởng Nam", "nu": "Huynh trưởng Nữ"}.get(gender, "Huynh trưởng")
+            elif gender in ("nam", "nu"):
                 suffix = "Nam" if gender == "nam" else "Nữ"
                 if branch.startswith("Ngành Đồng") or "Oanh Vũ" in branch:
                     branch = f"Oanh Vũ {suffix}"
@@ -587,7 +817,8 @@ class MemberFeatures:
             sunday += dt.timedelta(days=(6 - sunday.weekday()) % 7)
             eligible = {date for date in dates if date >= row["created_at"][:10]} | set(history)
             while sunday <= upcoming:
-                eligible.add(sunday.isoformat())
+                if sunday.isoformat() not in off_dates:
+                    eligible.add(sunday.isoformat())
                 sunday += dt.timedelta(days=7)
             if event_today:
                 eligible.add(today)
@@ -608,24 +839,51 @@ class MemberFeatures:
             results.append(member)
         session_dates = sorted(all_dates)
         month_label = ""
+        range_from = range_to = ""
         if not member_id:
-            # Bảng theo dõi chỉ tồn tại trong 1 tháng: mặc định tháng hiện tại, sang ngày 1 tự sang bảng mới.
+            # Mặc định: bảng của tháng hiện tại (sang ngày 1 tự sang bảng mới).
+            # Tìm lại bảng cũ: truyền from/to (từ ngày ... đến ngày ...).
             month_raw = query.get("month", [""])[0] or today[:7]
             try:
                 month_start = dt.date.fromisoformat(f"{month_raw[:7]}-01")
             except ValueError:
                 month_start = today_dt.replace(day=1)
             month_label = month_start.isoformat()[:7]
-            next_month = (month_start.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+            start = month_start
+            end = (month_start.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+            try:
+                start = dt.date.fromisoformat(query["from"][0])
+                end = dt.date.fromisoformat(query["to"][0])
+                if end < start:
+                    start, end = end, start
+                if (end - start).days > 366:
+                    end = start + dt.timedelta(days=366)
+                range_from, range_to, month_label = start.isoformat(), end.isoformat(), ""
+            except (KeyError, IndexError, ValueError):
+                pass
+            first, last = start.isoformat(), end.isoformat()
+            in_range = lambda d: first <= d <= last
             month_dates = set()
-            day = month_start + dt.timedelta(days=(6 - month_start.weekday()) % 7)
-            while day < next_month:
-                month_dates.add(day.isoformat())
+            day = start + dt.timedelta(days=(6 - start.weekday()) % 7)
+            while day <= end:
+                if day.isoformat() not in off_dates:
+                    month_dates.add(day.isoformat())
                 day += dt.timedelta(days=7)
-            month_dates |= {d for d in dates if d.startswith(month_label)}
+            month_dates |= {d for d in dates if in_range(d)}
             for history in recorded.values():
-                month_dates |= {d for d in history if d.startswith(month_label)}
+                month_dates |= {d for d in history if in_range(d)}
             session_dates = sorted(month_dates)
+            nganh = query.get("nganh", [""])[0]
+            nganh_map = {
+                "oanh-nam": ("doan_sinh", "Oanh Vũ Nam"), "oanh-nu": ("doan_sinh", "Oanh Vũ Nữ"),
+                "thieu-nam": ("doan_sinh", "Thiếu Nam"), "thieu-nu": ("doan_sinh", "Thiếu Nữ"),
+                "thanh-nam": ("doan_sinh", "Thanh Nam"), "thanh-nu": ("doan_sinh", "Thanh Nữ"),
+                "ht-nam": ("huynh_truong", "nam"), "ht-nu": ("huynh_truong", "nu"),
+            }
+            if nganh in nganh_map:
+                role, key = nganh_map[nganh]
+                results = [m for m in results if m["role"] == role
+                           and (m["gender"] == key if role == "huynh_truong" else m["branch"] == key)]
             for member in results:
                 history = recorded.get(member["id"], {})
                 joined_day = member["created_at"][:10]
@@ -643,23 +901,29 @@ class MemberFeatures:
             ds_results = [m for m in results if m.get("role") == "doan_sinh"]
             ht_results = [m for m in results if m.get("role") == "huynh_truong"]
             self.send_json(200, {"members": ds_results, "huynhTruong": ht_results, "today": today,
-                                 "sessionDates": session_dates, "month": month_label})
+                                 "sessionDates": session_dates, "month": month_label,
+                                 "from": range_from, "to": range_to})
             return
         if path.endswith("/export"):
-            from urllib.parse import parse_qs, urlparse
-            export_role = parse_qs(urlparse(self.path).query).get("role", ["doan_sinh"])[0]
-            if not member_id:
+            export_role = query.get("role", [""])[0]
+            if not member_id and export_role in ("doan_sinh", "huynh_truong"):
                 results = [m for m in results if m.get("role") == export_role]
-            col_name = "Huynh trưởng" if export_role == "huynh_truong" else "Đoàn sinh"
+            col_name = {"huynh_truong": "Huynh trưởng", "doan_sinh": "Đoàn sinh"}.get(export_role, "Họ và tên")
+            if member_id:
+                col_name = "Đoàn sinh"
             headers = [col_name, "Ngành", *[format_vn_date(d) for d in session_dates]]
             export_rows = [
                 [m["full_name"], m["branch"], *[STATUS_LABELS.get(m["attendance"].get(d, ""), "") for d in session_dates]]
                 for m in results
             ]
+            if range_from:
+                month_label = f"{range_from}-den-{range_to}"
+                export_role = export_role or "tat-ca"
             data = attendance_workbook(headers, export_rows)
             self.send_response(200)
             self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-            suffix = f"-{'huynh-truong' if export_role == 'huynh_truong' else 'doan-sinh'}-{month_label}" if month_label else ""
+            role_slug = {"huynh_truong": "huynh-truong", "doan_sinh": "doan-sinh"}.get(export_role, export_role or "doan-sinh")
+            suffix = f"-{role_slug}-{month_label}" if month_label else ""
             self.send_header("Content-Disposition", f'attachment; filename="diem-danh{suffix}.xlsx"')
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
@@ -686,6 +950,32 @@ class MemberFeatures:
         except Exception:
             pass
         conn.execute("UPDATE review_questions SET set_name = 'Đề 1' WHERE set_name = 'Bộ đề 1' OR set_name = ''")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS review_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                branch TEXT NOT NULL,
+                set_name TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                total INTEGER NOT NULL,
+                seconds INTEGER NOT NULL,
+                left_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS review_sets (
+                set_name TEXT PRIMARY KEY,
+                time_limit INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        for table, column, definition in (
+            ("review_questions", "qtype", "TEXT NOT NULL DEFAULT 'mcq'"),
+            ("review_questions", "answer_text", "TEXT NOT NULL DEFAULT ''"),
+            ("review_results", "answers_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ):
+            if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         if conn.execute("SELECT COUNT(*) FROM review_questions").fetchone()[0] == 0:
             seeds = [
                 ("Chung", "Châm ngôn của Gia đình Phật tử Việt Nam là gì?", ["Bi - Trí - Dũng", "Hòa - Tin - Vui", "Tinh Tấn - Hỷ Xả", "Từ Bi - Hỷ Xả"], 0),
@@ -702,8 +992,200 @@ class MemberFeatures:
                 )
             conn.commit()
 
+    def review_results(self, conn, user, query):
+        """Điểm ôn tập. Không truyền set: điểm cao nhất của chính mình cho từng đề.
+        Có branch + set: bảng xếp hạng (mỗi người lấy lần làm tốt nhất); HT/Admin xem thêm số lần làm, số lần rời màn hình."""
+        set_name = query.get("set", [""])[0]
+        branch = query.get("branch", [""])[0]
+        if not set_name:
+            mine = {}
+            for r in conn.execute(
+                "SELECT branch, set_name, score, total, seconds FROM review_results WHERE user_id = ? "
+                "ORDER BY CAST(score AS REAL) / total DESC, seconds ASC", (user["id"],)
+            ):
+                mine.setdefault(f"{r['branch']}|{r['set_name']}", {"score": r["score"], "total": r["total"], "seconds": r["seconds"]})
+            return {"mine": mine}
+        rows = conn.execute("""
+            SELECT r.user_id, u.full_name, r.score, r.total, r.seconds, r.left_count, r.created_at
+            FROM review_results r JOIN users u ON u.id = r.user_id
+            WHERE r.branch = ? AND r.set_name = ? AND u.is_locked = 0
+            ORDER BY CAST(r.score AS REAL) / r.total DESC, r.seconds ASC, r.id ASC
+        """, (branch, set_name)).fetchall()
+        best, attempts, left = {}, {}, {}
+        for r in rows:
+            best.setdefault(r["user_id"], r)
+            attempts[r["user_id"]] = attempts.get(r["user_id"], 0) + 1
+            left[r["user_id"]] = left.get(r["user_id"], 0) + r["left_count"]
+        board = []
+        for rank, r in enumerate(best.values(), 1):
+            item = {"rank": rank, "name": r["full_name"], "score": r["score"], "total": r["total"],
+                    "seconds": r["seconds"], "isMe": r["user_id"] == user["id"]}
+            if user["role"] in STAFF:
+                item.update({"attempts": attempts[r["user_id"]], "leftCount": left[r["user_id"]],
+                             "lastAt": max(x["created_at"] for x in rows if x["user_id"] == r["user_id"])})
+            board.append(item)
+        if user["role"] not in STAFF:
+            mine = [b for b in board if b["isMe"]]
+            board = board[:10] + [b for b in mine if b["rank"] > 10]
+        return {"board": board, "staff": user["role"] in STAFF}
+
+    @staticmethod
+    def save_time_limit(conn, set_name, minutes):
+        """Thời gian làm bài của một bộ đề (phút). None = giữ nguyên; 0 = không giới hạn."""
+        if minutes in (None, ""):
+            return
+        try:
+            minutes = max(0, min(300, int(minutes)))
+        except (TypeError, ValueError):
+            return
+        conn.execute("INSERT INTO review_sets (set_name, time_limit) VALUES (?, ?) "
+                     "ON CONFLICT(set_name) DO UPDATE SET time_limit = excluded.time_limit", (set_name, minutes))
+
+    def review_attempts(self, conn, query):
+        """Các bài làm có câu tự luận / điền khuyết của một đề để Huynh trưởng duyệt lại."""
+        set_name = query.get("set", [""])[0]
+        branch = query.get("branch", [""])[0]
+        questions = {r["id"]: r for r in conn.execute("SELECT id, question, answer_text, qtype FROM review_questions")}
+        attempts = []
+        for r in conn.execute("""
+            SELECT r.id, r.score, r.total, r.created_at, r.answers_json, u.full_name
+            FROM review_results r JOIN users u ON u.id = r.user_id
+            WHERE r.branch = ? AND r.set_name = ? ORDER BY r.id DESC LIMIT 200
+        """, (branch, set_name)):
+            items = []
+            for a in json.loads(r["answers_json"] or "[]"):
+                q = questions.get(a.get("id"))
+                if a.get("type") in ("essay", "fill") and q:
+                    items.append({"id": a["id"], "type": a["type"], "q": q["question"], "given": a.get("given", ""),
+                                  "answerText": q["answer_text"], "correct": bool(a.get("correct")),
+                                  "reviewed": bool(a.get("reviewed"))})
+            if items:
+                attempts.append({"id": r["id"], "name": r["full_name"], "score": r["score"], "total": r["total"],
+                                 "createdAt": r["created_at"], "items": items})
+        return {"attempts": attempts}
+
+    def save_review_result(self, conn, user, data):
+        """Chấm bài phía server từ câu trả lời của người làm; lưu lại để xếp hạng và duyệt."""
+        branch = str(data.get("branch", ""))
+        set_name = str(data.get("setName", "")).strip()[:80]
+        answers = data.get("answers")
+        try:
+            seconds, left_count = int(data.get("seconds", -1)), int(data.get("leftCount", -1))
+        except (TypeError, ValueError):
+            seconds = left_count = -1
+        if branch not in (*REVIEW_BRANCHES, "all") or not set_name or not isinstance(answers, list) \
+                or not 0 < len(answers) <= 500 or not 0 <= seconds <= 86400 or not 0 <= left_count <= 1000:
+            self.send_json(400, {"error": "Kết quả không hợp lệ."})
+            return
+        ids = [a.get("id") for a in answers if isinstance(a, dict) and isinstance(a.get("id"), int)]
+        if len(ids) != len(answers) or len(set(ids)) != len(ids):
+            self.send_json(400, {"error": "Kết quả không hợp lệ."})
+            return
+        rows = {r["id"]: r for r in conn.execute(
+            f"SELECT * FROM review_questions WHERE set_name = ? AND id IN ({','.join('?' * len(ids))})", (set_name, *ids))}
+        if len(rows) != len(ids):
+            self.send_json(400, {"error": "Đề đã thay đổi, vui lòng tải lại trang rồi làm lại."})
+            return
+        graded = []
+        for a in answers:
+            q = rows[a["id"]]
+            qtype = q["qtype"] or "mcq"
+            if qtype == "mcq":
+                choice = a.get("choice")
+                correct = isinstance(choice, int) and choice == q["answer_index"]
+                graded.append({"id": q["id"], "type": "mcq", "choice": choice if isinstance(choice, int) else None, "correct": correct})
+            else:
+                given = str(a.get("text") or "")[:2000]
+                correct = bool(given.strip()) and normalize_answer(given) == normalize_answer(q["answer_text"])
+                graded.append({"id": q["id"], "type": qtype, "given": given, "correct": correct})
+        score = sum(1 for g in graded if g["correct"])
+        conn.execute(
+            "INSERT INTO review_results (user_id, branch, set_name, score, total, seconds, left_count, created_at, answers_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user["id"], branch, set_name, score, len(graded), seconds, left_count,
+             dt.datetime.now(VIETNAM).isoformat(timespec="seconds"), json.dumps(graded, ensure_ascii=False)),
+        )
+        conn.commit()
+        self.send_json(201, {"message": "Đã lưu điểm.", "score": score, "total": len(graded),
+                             "graded": [{"id": g["id"], "correct": g["correct"]} for g in graded]})
+
+    def grade_review_answer(self, conn, data):
+        """Huynh trưởng chấm lại một câu tự luận / điền khuyết: đổi đúng ↔ sai, điểm tự tính lại."""
+        result_id, question_id, correct = data.get("resultId"), data.get("questionId"), data.get("correct")
+        if not isinstance(result_id, int) or not isinstance(question_id, int) or not isinstance(correct, bool):
+            self.send_json(400, {"error": "Dữ liệu không hợp lệ."})
+            return
+        row = conn.execute("SELECT answers_json FROM review_results WHERE id = ?", (result_id,)).fetchone()
+        if not row:
+            self.send_json(404, {"error": "Không tìm thấy bài làm."})
+            return
+        answers = json.loads(row["answers_json"] or "[]")
+        target = next((a for a in answers if a.get("id") == question_id and a.get("type") in ("essay", "fill")), None)
+        if not target:
+            self.send_json(400, {"error": "Chỉ duyệt lại được câu tự luận và điền khuyết."})
+            return
+        target["correct"] = correct
+        target["reviewed"] = True
+        score = sum(1 for a in answers if a.get("correct"))
+        conn.execute("UPDATE review_results SET answers_json = ?, score = ? WHERE id = ?",
+                     (json.dumps(answers, ensure_ascii=False), score, result_id))
+        conn.commit()
+        self.send_json(200, {"message": "Đã cập nhật.", "score": score, "total": len(answers)})
+
+    def review_import(self):
+        """HT/Admin tải file Word lên để tạo đề. ?preview=1 chỉ đọc thử, không lưu."""
+        from urllib.parse import parse_qs, unquote, urlparse
+        with self.db() as conn:
+            user = self.get_authenticated_user(conn)
+        if not user or user["role"] not in STAFF:
+            self.send_json(403, {"error": "Chỉ Huynh trưởng và Admin mới được nhập đề."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if not 0 < length <= MAX_REVIEW_DOCX_BYTES:
+            self.send_json(400, {"error": "Vui lòng chọn file Word (.docx) dưới 5 MB."})
+            self.close_connection = True
+            return
+        data = self.rfile.read(length)
+        branch = unquote(self.headers.get("X-Review-Branch", ""))
+        set_name = unquote(self.headers.get("X-Review-Set", "")).strip()[:80] or "Đề 1"
+        if branch not in REVIEW_BRANCHES:
+            self.send_json(400, {"error": "Vui lòng chọn ngành hợp lệ."})
+            return
+        try:
+            questions, errors = parse_review_docx(data)
+        except ValueError as error:
+            self.send_json(400, {"error": str(error)})
+            return
+        if not questions:
+            self.send_json(400, {"error": "Không tìm thấy câu hỏi hợp lệ nào trong file.", "errors": errors[:30]})
+            return
+        if len(questions) > 300:
+            self.send_json(400, {"error": "Mỗi lần chỉ nhập tối đa 300 câu."})
+            return
+        if parse_qs(urlparse(self.path).query).get("preview", [""])[0] == "1":
+            self.send_json(200, {"questions": questions, "errors": errors[:30]})
+            return
+        now = dt.datetime.now(VIETNAM).isoformat(timespec="seconds")
+        with self.db() as conn:
+            self.ensure_reviews_table(conn)
+            conn.executemany(
+                "INSERT INTO review_questions (branch, set_name, question, options_json, answer_index, created_by, created_at, qtype, answer_text) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(branch, set_name, q["q"], json.dumps(q["options"], ensure_ascii=False), q["answer"], user["id"], now,
+                  q["type"], q["answerText"]) for q in questions],
+            )
+            self.save_time_limit(conn, set_name, unquote(self.headers.get("X-Review-Time", "")))
+            conn.commit()
+        self.send_json(201, {"message": f"Đã thêm {len(questions)} câu hỏi vào {set_name}."})
+
     def member_post(self, path):
-        if path not in ("/api/attendance", "/api/notices", "/api/notices/read", "/api/reviews", "/api/auth/recover", "/api/auth/set-password"):
+        if path == "/api/reviews/import":
+            self.review_import()
+            return True
+        if path not in ("/api/attendance", "/api/notices", "/api/notices/read", "/api/reviews", "/api/reviews/result", "/api/reviews/grade", "/api/auth/recover", "/api/auth/set-password"):
             return False
         data = self.read_json_body()
         if data is None:
@@ -723,7 +1205,7 @@ class MemberFeatures:
                 if not min_len <= len(password) <= 128:
                     self.send_json(400, {"error": f"Mật khẩu mới cần từ {min_len} đến 128 ký tự."})
                     return True
-                if user["role"] != "admin" and user["password_set"]:
+                if user["password_set"]:
                     from server import verify_password
                     if not current_password or not verify_password(
                         current_password, user["password_hash"], user["password_salt"]
@@ -732,8 +1214,8 @@ class MemberFeatures:
                         return True
                 hashed, salt = self.password_hash(password)
                 changed = conn.execute(
-                    "UPDATE users SET password_hash = ?, password_salt = ?, password_set = 1, password_plain = ? "
-                    "WHERE id = ?", (hashed, salt, password, user["id"]),
+                    "UPDATE users SET password_hash = ?, password_salt = ?, password_set = 1, password_plain = '' "
+                    "WHERE id = ?", (hashed, salt, user["id"]),
                 ).rowcount
                 conn.commit()
                 self.send_json(200 if changed else 400, {"message": "Đã cập nhật mật khẩu."} if changed else
@@ -742,30 +1224,57 @@ class MemberFeatures:
             if path == "/api/attendance":
                 self.save_attendance(conn, user, data)
                 return True
+            if path == "/api/reviews/result":
+                self.ensure_reviews_table(conn)
+                self.save_review_result(conn, user, data)
+                return True
+            if path == "/api/reviews/grade":
+                if user["role"] not in STAFF:
+                    self.send_json(403, {"error": "Chỉ Huynh trưởng và Admin mới được duyệt bài."})
+                    return True
+                self.ensure_reviews_table(conn)
+                self.grade_review_answer(conn, data)
+                return True
             if path == "/api/reviews":
                 if user["role"] not in STAFF:
                     self.send_json(403, {"error": "Chỉ Huynh trưởng và Admin mới có quyền tạo bài ôn tập."})
                     return True
                 self.ensure_reviews_table(conn)
                 branch = str(data.get("branch", "")).strip()
-                set_name = str(data.get("setName") or "Đề 1").strip() or "Đề 1"
+                set_name = str(data.get("setName") or "Đề 1").strip()[:80] or "Đề 1"
+                qtype = data.get("type", "mcq")
                 question = str(data.get("question", "")).strip()
                 options = [str(o).strip() for o in (data.get("options") or []) if str(o).strip()]
+                answer_text = str(data.get("answerText", "")).strip()
                 try:
                     answer_index = int(data.get("answerIndex", 0))
                 except (TypeError, ValueError):
                     answer_index = -1
-                if branch not in ("Ngành Đồng (Oanh Vũ)", "Ngành Thiếu", "Ngành Thanh", "Chung"):
+                if branch not in REVIEW_BRANCHES:
                     self.send_json(400, {"error": "Vui lòng chọn ngành hợp lệ."})
                     return True
-                if not question or len(options) < 2 or not (0 <= answer_index < len(options)):
-                    self.send_json(400, {"error": "Vui lòng nhập câu hỏi, ít nhất 2 đáp án và chọn đáp án đúng."})
+                if qtype not in REVIEW_TYPES or not question or len(question) > 1000 or len(answer_text) > 2000:
+                    self.send_json(400, {"error": "Vui lòng nhập câu hỏi (tối đa 1.000 ký tự)."})
                     return True
+                if qtype == "mcq" and (len(options) < 2 or not 0 <= answer_index < len(options)):
+                    self.send_json(400, {"error": "Câu trắc nghiệm cần ít nhất 2 đáp án và chọn câu trả lời đúng."})
+                    return True
+                if qtype != "mcq" and not answer_text:
+                    self.send_json(400, {"error": "Vui lòng nhập câu trả lời đúng."})
+                    return True
+                if qtype == "fill" and "___" not in question:
+                    self.send_json(400, {"error": "Câu điền khuyết cần có chỗ trống ___ (3 dấu gạch dưới) trong câu hỏi."})
+                    return True
+                if qtype != "mcq":
+                    options, answer_index = [], -1
                 now = dt.datetime.now(VIETNAM).isoformat(timespec="seconds")
                 conn.execute(
-                    "INSERT INTO review_questions (branch, set_name, question, options_json, answer_index, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (branch, set_name, question, json.dumps(options, ensure_ascii=False), answer_index, user["id"], now),
+                    "INSERT INTO review_questions (branch, set_name, question, options_json, answer_index, created_by, created_at, qtype, answer_text) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (branch, set_name, question, json.dumps(options, ensure_ascii=False), answer_index, user["id"], now,
+                     qtype, answer_text if qtype != "mcq" else ""),
                 )
+                self.save_time_limit(conn, set_name, data.get("timeLimit"))
                 conn.commit()
                 self.send_json(201, {"message": "Đã thêm câu hỏi ôn tập."})
                 return True
@@ -878,7 +1387,7 @@ class MemberFeatures:
             self.send_json(409, {"error": "Gmail này đã liên kết với tài khoản khác."})
             return
         conn.execute(
-            "UPDATE users SET password_hash = ?, password_salt = ?, password_set = 1, "
+            "UPDATE users SET password_hash = ?, password_salt = ?, password_set = 1, password_plain = '', "
             "google_subject = ?, google_email = ? WHERE id = ?",
             (hashed, salt, proof["subject"], proof["email"], user["id"]),
         )

@@ -172,6 +172,73 @@
     await notices();
   }, 'notice-message'));
 
+  const formatVnDate = (iso) => {
+    const [y, m, d] = iso.split('-');
+    return d && m && y ? `${d}/${m}/${y}` : iso;
+  };
+
+  /* Bảng điểm danh: mỗi cột là một buổi; showWeek = hiện nhãn "Tuần 1, Tuần 2" */
+  function renderTrackingTable(container, rows, sessionDates, emptyText, colTitle, showWeek) {
+    container.replaceChildren();
+    if (!rows.length) {
+      container.textContent = emptyText;
+      return;
+    }
+    const wrap = element('div', '', 'tracking-table-wrap');
+    const table = element('table', '', 'tracking-table');
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    headRow.append(element('th', colTitle), element('th', 'Ngành'));
+    sessionDates.forEach((d) => {
+      const th = element('th', '');
+      if (showWeek) th.append(element('small', `Tuần ${Math.ceil(Number(d.slice(8, 10)) / 7)}`, 'week-label'), document.createElement('br'));
+      th.append(formatVnDate(d));
+      headRow.append(th);
+    });
+    thead.append(headRow);
+    const tbody = document.createElement('tbody');
+    rows.forEach((member) => {
+      const tr = document.createElement('tr');
+      const nameCell = document.createElement('td');
+      const nameBtn = element('button', member.full_name, 'tracking-name-btn');
+      nameBtn.type = 'button';
+      nameBtn.addEventListener('click', () => action(() => tracking(member.id)));
+      nameCell.append(nameBtn);
+      tr.append(nameCell, element('td', member.branch));
+      sessionDates.forEach((d) => {
+        const status = member.attendance?.[d] || '';
+        const cell = element('td', labels[status] || '', status ? `att-${status}` : '');
+        if (member.reasons?.[d]) cell.title = member.reasons[d];
+        tr.append(cell);
+      });
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    wrap.append(table);
+    container.append(wrap);
+  }
+
+  /* Tìm lại bảng điểm danh: từ ngày ... đến ngày ..., lọc theo ngành */
+  async function trackingRange() {
+    const from = byId('tracking-from-date').value;
+    const to = byId('tracking-to-date').value;
+    const nganh = byId('tracking-nganh').value;
+    const status = byId('tracking-range-status');
+    const exportLink = byId('tracking-range-export');
+    if (!from || !to) {
+      status.textContent = 'Vui lòng chọn đủ từ ngày và đến ngày.';
+      return;
+    }
+    const params = new URLSearchParams({ from, to });
+    if (nganh) params.set('nganh', nganh);
+    const { members = [], huynhTruong = [], sessionDates = [], from: realFrom, to: realTo } = await api(`/api/tracking?${params}`);
+    const rows = [...members, ...huynhTruong];
+    status.textContent = `Từ ${formatVnDate(realFrom)} đến ${formatVnDate(realTo)} · ${sessionDates.length} buổi sinh hoạt · ${rows.length} người`;
+    exportLink.href = `/api/tracking/export?${params}`;
+    exportLink.hidden = !rows.length;
+    renderTrackingTable(byId('tracking-range-list'), rows, sessionDates, 'Không có ai trong ngành này.', 'Họ và tên', false);
+  }
+
   async function tracking(id = null) {
     const owner = currentUser?.id;
     const version = ++trackingVersion;
@@ -184,11 +251,11 @@
     const htSection = byId('tracking-ht-section');
     const htList = byId('tracking-ht-list');
     const profile = byId('tracking-profile');
-    const monthForm = byId('tracking-month-form');
+    const searchSection = byId('tracking-search-section');
     if (dsSection) dsSection.hidden = Boolean(id);
     else list.hidden = Boolean(id);
     if (htSection) htSection.hidden = Boolean(id);
-    if (monthForm) monthForm.hidden = Boolean(id);
+    if (searchSection) searchSection.hidden = Boolean(id);
     profile.hidden = !id;
     if (!id && month) {
       const [mY, mM] = month.split('-');
@@ -197,7 +264,7 @@
       const exportDs = byId('tracking-export-ds');
       const exportHt = byId('tracking-export-ht');
       if (exportDs) {
-        exportDs.href = `/api/tracking/export?month=${month}`;
+        exportDs.href = `/api/tracking/export?role=doan_sinh&month=${month}`;
         exportDs.textContent = `Xuất Excel đoàn sinh (${monthText})`;
       }
       if (exportHt) {
@@ -211,50 +278,8 @@
       `Vắng: ${members.filter((member) => member.today === 'excused' || member.today === 'absent').length}`,
     ].join(' · ');
     if (!id) {
-      const formatDate = (iso) => {
-        const [y, m, d] = iso.split('-');
-        return d && m && y ? `${d}/${m}/${y}` : iso;
-      };
-      const renderTable = (container, rows, emptyText, colTitle) => {
-        container.replaceChildren();
-        if (!rows.length) {
-          container.textContent = emptyText;
-          return;
-        }
-        const wrap = element('div', '', 'tracking-table-wrap');
-        const table = element('table', '', 'tracking-table');
-        const thead = document.createElement('thead');
-        const headRow = document.createElement('tr');
-        headRow.append(element('th', colTitle), element('th', 'Ngành'));
-        sessionDates.forEach((d) => {
-          const th = element('th', '');
-          th.append(element('small', `Tuần ${Math.ceil(Number(d.slice(8, 10)) / 7)}`, 'week-label'), document.createElement('br'), formatDate(d));
-          headRow.append(th);
-        });
-        thead.append(headRow);
-        const tbody = document.createElement('tbody');
-        rows.forEach((member) => {
-          const tr = document.createElement('tr');
-          const nameCell = document.createElement('td');
-          const nameBtn = element('button', member.full_name, 'tracking-name-btn');
-          nameBtn.type = 'button';
-          nameBtn.addEventListener('click', () => action(() => tracking(member.id)));
-          nameCell.append(nameBtn);
-          tr.append(nameCell, element('td', member.branch));
-          sessionDates.forEach((d) => {
-            const status = member.attendance?.[d] || '';
-            const cell = element('td', labels[status] || '', status ? `att-${status}` : '');
-            if (member.reasons?.[d]) cell.title = member.reasons[d];
-            tr.append(cell);
-          });
-          tbody.append(tr);
-        });
-        table.append(thead, tbody);
-        wrap.append(table);
-        container.append(wrap);
-      };
-      renderTable(list, members, 'Chưa có đoàn sinh.', 'Đoàn sinh');
-      if (htList) renderTable(htList, huynhTruong, 'Chưa có huynh trưởng.', 'Huynh trưởng');
+      renderTrackingTable(list, members, sessionDates, 'Chưa có đoàn sinh.', 'Đoàn sinh', true);
+      if (htList) renderTrackingTable(htList, huynhTruong, sessionDates, 'Chưa có huynh trưởng.', 'Huynh trưởng', true);
       return;
     }
     const [member] = members;
@@ -307,29 +332,15 @@
     history.replaceState(null, '', location.pathname + location.search);
     byId('recover-dialog').showModal();
   }
-  byId('notice-open').addEventListener('click', () => {});
-  if (byId('tracking-open')) {
-    byId('tracking-open').addEventListener('click', () => action(async () => {
-      const panel = byId('tracking-panel');
-      if (!panel.hidden) {
-        panel.hidden = true;
-        return;
-      }
-      await tracking();
-      panel.hidden = !currentUser;
-    }));
-  }
 
-  /* Theo dõi đoàn sinh: chọn ngày → xem bảng của tháng chứa ngày đó */
+  /* Theo dõi đoàn sinh: chọn từ ngày → đến ngày (và ngành) → hiện bảng bên dưới */
   const trackingMonthForm = byId('tracking-month-form');
   if (trackingMonthForm) {
-    byId('tracking-month-date').value = vietnamDate();
+    byId('tracking-from-date').value = `${vietnamDate().slice(0, 7)}-01`;
+    byId('tracking-to-date').value = vietnamDate();
     trackingMonthForm.addEventListener('submit', (event) => {
       event.preventDefault();
-      const value = byId('tracking-month-date').value;
-      if (!value) return;
-      trackingMonth = value.slice(0, 7);
-      action(() => tracking(null));
+      action(trackingRange, 'tracking-range-status');
     });
   }
 
@@ -349,8 +360,10 @@
     const status = byId('staff-attendance-status');
     const listEl = byId('staff-attendance-list');
     const version = ++staffAttendanceVersion;
-    const { members } = await api(`/api/tracking?month=${date.slice(0, 7)}`);
+    const data = await api(`/api/tracking?month=${date.slice(0, 7)}`);
     if (version !== staffAttendanceVersion) return;
+    // Chỉ điểm danh đoàn sinh (Huynh trưởng có bảng riêng trong Theo dõi)
+    const members = data.members.filter((m) => m.role === 'doan_sinh');
     listEl.replaceChildren();
     if (!members.length) {
       listEl.textContent = 'Chưa có đoàn sinh.';
@@ -378,9 +391,13 @@
       const stateCell = element('td', current ? (STAFF_STATUS.find(([k]) => k === current)?.[1] || '') : 'Chưa điểm danh',
         current ? `att-${current}` : '');
       const actions = element('td', '', 'staff-att-actions');
+      // Nút gọn: Có / Phép / Phép0 (cột Trạng thái vẫn ghi đầy đủ)
+      const SHORT = { present: 'Có', excused: 'Phép', absent: 'Phép0' };
       STAFF_STATUS.forEach(([key, label]) => {
-        const btn = element('button', label, `btn btn-sm ${current === key ? 'btn-primary' : 'btn-secondary'}`);
+        const btn = element('button', SHORT[key], `btn staff-att-btn ${current === key ? 'btn-primary' : 'btn-secondary'}`);
         btn.type = 'button';
+        btn.title = label;
+        btn.setAttribute('aria-label', `${label}: ${member.full_name}`);
         btn.addEventListener('click', async () => {
           btn.disabled = true;
           try {
@@ -428,6 +445,11 @@
       const row = element('div', '', 'manage-row');
       const info = element('div', '');
       info.append(element('strong', item.title), element('p', formatNoticeTime(item.created_at), 'notice-date'));
+      // Giờ lưu là UTC: đổi sang ngày Việt Nam trước khi so
+      const raw = String(item.created_at || '');
+      const vn = new Date(raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`);
+      row.dataset.date = Number.isNaN(vn.getTime()) ? ''
+        : new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }).format(vn);
       row.append(info, deleteButton('Xóa', `Xóa thông báo "${item.title}"?`, async () => {
         const result = await apiDelete(`/api/notices?id=${item.id}`);
         byId('manage-notices-status').textContent = result.message;
@@ -442,6 +464,7 @@
       const row = element('div', '', 'manage-row');
       const info = element('div', '');
       const [y, m, d] = ev.eventDate.split('-');
+      row.dataset.date = `${d}/${m}/${y}`;
       info.append(element('strong', ev.title),
         element('p', [`${d}/${m}/${y}`, ev.timeRange, ev.location].filter(Boolean).join(' · '), 'notice-date'));
       row.append(info, deleteButton('Xóa', `Xóa sự kiện "${ev.title}" ngày ${d}/${m}/${y}?`, async () => {
@@ -451,7 +474,34 @@
       }));
       eventsList.append(row);
     });
+    applyManageFilter('notices');
+    applyManageFilter('events');
   }
+  // Lọc danh sách xoá theo ngày/tháng/năm (gõ 7/12/2026, 07/12, 12/2026, 2026…)
+  function applyManageFilter(kind) {
+    const input = byId(`manage-${kind}-filter`);
+    const list = byId(`manage-${kind}-list`);
+    if (!input || !list) return;
+    const parts = input.value.trim().split(/[\/\-.\s]+/).filter(Boolean).map((p) => p.replace(/^0+(?=\d)/, ''));
+    let shown = 0;
+    list.querySelectorAll('.manage-row').forEach((row) => {
+      const date = (row.dataset.date || '').split('/').map((p) => p.replace(/^0+(?=\d)/, ''));
+      // Khớp liên tiếp từ cuối: "12/2026" khớp tháng/năm, "7/12" khớp ngày/tháng, "2026" khớp năm
+      let ok = !parts.length;
+      if (parts.length && parts.length <= 3) {
+        for (let start = 0; start + parts.length <= 3 && !ok; start += 1) {
+          ok = parts.every((p, i) => date[start + i] === p);
+        }
+      }
+      row.hidden = !ok;
+      if (ok) shown += 1;
+    });
+    let empty = list.querySelector('.manage-empty');
+    if (!shown && list.querySelector('.manage-row')) {
+      if (!empty) { empty = element('p', 'Không có mục nào trong ngày này.', 'manage-empty muted-note'); list.append(empty); }
+    } else empty?.remove();
+  }
+  ['notices', 'events'].forEach((kind) => byId(`manage-${kind}-filter`)?.addEventListener('input', () => applyManageFilter(kind)));
   document.addEventListener('gdpt:calendar-changed', () => loadManageLists().catch(() => {}));
   byId('notice-form')?.addEventListener('gdpt:saved', () => loadManageLists().catch(() => {}));
 
@@ -468,7 +518,7 @@
       byId('set-password-form').closest('details').hidden = !user;
       const curPwInput = byId('set-password-form')?.elements?.currentPassword;
       if (curPwInput) {
-        const hideOldPw = user?.role === 'admin';
+        const hideOldPw = !user?.passwordSet;
         curPwInput.required = !hideOldPw;
         curPwInput.closest('label').hidden = hideOldPw;
       }
